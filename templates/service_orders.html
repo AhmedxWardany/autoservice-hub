@@ -1,0 +1,386 @@
+{% extends "base.html" %}
+
+{% block title %}Service Orders{% endblock %}
+{% block page_title %}Service Orders{% endblock %}
+{% block page_subtitle %}Manage repair orders, costs, branch revenue & walk-in tracking{% endblock %}
+
+{% block content %}
+<!-- ================= 1. KPI SUMMARY ROW ================= -->
+<section class="kpi-grid">
+    <div class="kpi-card kpi-emerald">
+        <div class="kpi-icon"><i class="fa-solid fa-coins"></i></div>
+        <div class="kpi-body">
+            <div class="kpi-label">Total Orders Value</div>
+            <div class="kpi-value">EGP {{ "{:,.2f}".format(grand_total_cost | float) }}</div>
+            <div class="kpi-meta"><span>Services + Spare Parts</span></div>
+        </div>
+    </div>
+
+    <div class="kpi-card kpi-blue">
+        <div class="kpi-icon"><i class="fa-solid fa-spinner"></i></div>
+        <div class="kpi-body">
+            <div class="kpi-label">In Progress</div>
+            <div class="kpi-value">{{ in_progress_count }}</div>
+            <div class="kpi-meta"><span>Ready to mark completed</span></div>
+        </div>
+    </div>
+
+    <div class="kpi-card kpi-purple">
+        <div class="kpi-icon"><i class="fa-solid fa-calendar-check"></i></div>
+        <div class="kpi-body">
+            <div class="kpi-label">Scheduled Orders</div>
+            <div class="kpi-value">{{ scheduled_count }}</div>
+            <div class="kpi-meta"><span>Linked to appointment</span></div>
+        </div>
+    </div>
+
+    <div class="kpi-card kpi-orange">
+        <div class="kpi-icon"><i class="fa-solid fa-person-walking"></i></div>
+        <div class="kpi-body">
+            <div class="kpi-label">Walk-in Orders</div>
+            <div class="kpi-value">{{ walkin_count }}</div>
+            <div class="kpi-meta"><span>No prior booking</span></div>
+        </div>
+    </div>
+</section>
+
+<!-- ================= 2. SEARCH NOTES & SERVICE ORDERS LIST (Query 1 & 5) ================= -->
+<section class="glass-card" style="margin-bottom: 22px;">
+    <div class="card-header" style="flex-wrap: wrap;">
+        <div class="card-title">
+            <i class="fa-solid fa-clipboard-list" style="color: var(--emerald-bright);"></i>
+            <span>Service Orders &amp; Notes Search</span>
+        </div>
+
+        <form method="GET" action="{{ url_for('service_orders.index') }}" style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+            <input
+                type="text"
+                name="q"
+                value="{{ search_note }}"
+                class="form-control"
+                placeholder="Search notes (e.g. oil, brake)..."
+                style="width: 240px;"
+            >
+            <button type="submit" class="btn btn-primary btn-sm">
+                <i class="fa-solid fa-magnifying-glass"></i> Search
+            </button>
+            <a href="{{ url_for('service_orders.index', preset='oil_brake') }}"
+               class="btn btn-outline btn-sm {% if preset == 'oil_brake' %}btn-primary{% endif %}">
+                <i class="fa-solid fa-oil-can"></i> Oil &amp; Brake Issues
+            </a>
+            {% if search_note or preset %}
+            <a href="{{ url_for('service_orders.index') }}" class="btn btn-outline btn-sm">
+                Reset
+            </a>
+            {% endif %}
+        </form>
+    </div>
+
+    <div class="table-responsive">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Order ID</th>
+                    <th>Date</th>
+                    <th>Customer &amp; Plate</th>
+                    <th>Service</th>
+                    <th>Branch</th>
+                    <th>Status</th>
+                    <th>Notes</th>
+                    <th>Quick Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% if orders %}
+                    {% for order in orders %}
+                    <tr>
+                        <td class="text-mono">{{ order.order_id }}</td>
+                        <td>{{ order.order_date }}</td>
+                        <td>
+                            <div style="font-weight: 600;">{{ order.customer_name }}</div>
+                            <div style="font-size: 0.78rem; color: var(--text-secondary);">{{ order.plate_no }}</div>
+                        </td>
+                        <td>{{ order.service_name }}</td>
+                        <td>{{ order.branch_name }}</td>
+                        <td>
+                            {% set status_slug = order.status | lower | replace(' ', '-') %}
+                            <span class="badge badge-{{ status_slug }}">{{ order.status }}</span>
+                        </td>
+                        <td style="max-width: 250px; color: var(--text-secondary);">
+                            {{ order.notes if order.notes else '—' }}
+                        </td>
+                        <td>
+                            {% if order.status == 'In Progress' %}
+                            <form method="POST"
+                                  action="{{ url_for('service_orders.complete_order', order_id=order.order_id) }}"
+                                  style="display: flex; gap: 6px; align-items: center;">
+                                <input
+                                    type="text"
+                                    name="notes"
+                                    class="form-control"
+                                    value="{{ order.notes }}"
+                                    placeholder="Completion notes..."
+                                    style="min-width: 170px; padding: 6px 10px; font-size: 0.8rem;"
+                                    required
+                                >
+                                <button type="submit" class="btn btn-primary btn-sm" title="Mark as Completed">
+                                    <i class="fa-solid fa-check"></i> Complete
+                                </button>
+                            </form>
+                            {% else %}
+                            <span style="font-size: 0.78rem; color: var(--text-muted);">No action</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                {% else %}
+                    <tr>
+                        <td colspan="8" style="text-align: center; color: var(--text-secondary); padding: 24px;">
+                            No service orders matched your filter.
+                        </td>
+                    </tr>
+                {% endif %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<!-- ================= 3. TOTAL COST PER SERVICE ORDER (Query 2) ================= -->
+<section class="glass-card" style="margin-bottom: 22px;">
+    <div class="card-header">
+        <div class="card-title">
+            <i class="fa-solid fa-file-invoice-dollar" style="color: var(--blue-bright);"></i>
+            <span>Total Cost Breakdown per Order (Service + Spare Parts)</span>
+        </div>
+        <span class="badge badge-info">COALESCE + LEFT JOIN</span>
+    </div>
+
+    <div class="table-responsive">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Order ID</th>
+                    <th>Service Type</th>
+                    <th>Service Cost (EGP)</th>
+                    <th>Parts Cost (EGP)</th>
+                    <th>Total Cost (EGP)</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% if orders_cost %}
+                    {% for row in orders_cost %}
+                    <tr>
+                        <td class="text-mono">{{ row.order_id }}</td>
+                        <td>{{ row.service_name }}</td>
+                        <td>{{ "{:,.2f}".format(row.service_cost | float) }}</td>
+                        <td>{{ "{:,.2f}".format(row.parts_cost | float) }}</td>
+                        <td style="font-weight: 700; color: var(--emerald-bright);">
+                            EGP {{ "{:,.2f}".format(row.total_cost | float) }}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                {% else %}
+                    <tr>
+                        <td colspan="5" style="text-align: center; color: var(--text-secondary); padding: 20px;">
+                            No cost records available.
+                        </td>
+                    </tr>
+                {% endif %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<!-- ================= 4. BRANCH REVENUE (Query 3) & SOURCE CLASSIFICATION (Query 4) ================= -->
+<section class="dashboard-middle-grid">
+    <!-- Branch Active Service Revenue (GROUP BY + HAVING) -->
+    <div class="glass-card">
+        <div class="card-header" style="flex-wrap: wrap;">
+            <div class="card-title">
+                <i class="fa-solid fa-building-circle-check" style="color: var(--emerald-bright);"></i>
+                <span>Active Service Revenue by Branch</span>
+            </div>
+            <form method="GET" action="{{ url_for('service_orders.index') }}" style="display: flex; gap: 8px; align-items: center;">
+                <input type="hidden" name="q" value="{{ search_note }}">
+                <input type="hidden" name="preset" value="{{ preset }}">
+                <label class="form-label" style="margin: 0; font-size: 0.78rem;">Min EGP:</label>
+                <input
+                    type="number"
+                    step="500"
+                    name="min_revenue"
+                    value="{{ min_revenue | int }}"
+                    class="form-control"
+                    style="width: 105px; padding: 6px 10px; font-size: 0.82rem;"
+                >
+                <button type="submit" class="btn btn-outline btn-sm">Apply</button>
+            </form>
+        </div>
+
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Branch</th>
+                        <th>Active Orders</th>
+                        <th>Service Revenue</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% if branch_revenue %}
+                        {% for b in branch_revenue %}
+                        <tr>
+                            <td style="font-weight: 600;">{{ b.branch_name }}</td>
+                            <td><span class="badge badge-info">{{ b.active_orders }}</span></td>
+                            <td style="font-weight: 700; color: var(--emerald-bright);">
+                                EGP {{ "{:,.2f}".format(b.service_revenue | float) }}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    {% else %}
+                        <tr>
+                            <td colspan="3" style="text-align: center; color: var(--text-secondary); padding: 20px;">
+                                No branches exceeded EGP {{ "{:,.0f}".format(min_revenue | float) }}.
+                            </td>
+                        </tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Scheduled vs. Walk-in (UNION) -->
+    <div class="glass-card">
+        <div class="card-header">
+            <div class="card-title">
+                <i class="fa-solid fa-code-branch" style="color: var(--purple-bright);"></i>
+                <span>Order Source (Scheduled vs. Walk-in)</span>
+            </div>
+            <span class="badge badge-info">UNION</span>
+        </div>
+
+        <div class="table-responsive" style="max-height: 310px; overflow-y: auto;">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Order ID</th>
+                        <th>Date</th>
+                        <th>Status</th>
+                        <th>Source</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% if orders_source %}
+                        {% for item in orders_source %}
+                        <tr>
+                            <td class="text-mono">{{ item.order_id }}</td>
+                            <td>{{ item.order_date }}</td>
+                            <td>
+                                {% set st_slug = item.status | lower | replace(' ', '-') %}
+                                <span class="badge badge-{{ st_slug }}">{{ item.status }}</span>
+                            </td>
+                            <td>
+                                {% if item.order_source == 'Scheduled' %}
+                                <span class="badge badge-info">Scheduled</span>
+                                {% else %}
+                                <span class="badge badge-warning">Walk-in</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    {% else %}
+                        <tr>
+                            <td colspan="4" style="text-align: center; color: var(--text-secondary); padding: 20px;">
+                                No orders found.
+                            </td>
+                        </tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+
+<!-- ================= 5. ADD NEW SERVICE ORDER FORM ================= -->
+<section class="glass-card" id="new-order-form">
+    <div class="card-header">
+        <div class="card-title">
+            <i class="fa-solid fa-plus-circle" style="color: var(--emerald-bright);"></i>
+            <span>Create New Service Order</span>
+        </div>
+        <span class="badge badge-success">Supports Scheduled &amp; Walk-in</span>
+    </div>
+
+    <form method="POST" action="{{ url_for('service_orders.add_order') }}" class="form-grid">
+        <div class="form-group">
+            <label class="form-label" for="order_id">Order ID *</label>
+            <input type="text" id="order_id" name="order_id" class="form-control" placeholder="e.g. ORD-015" required>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" for="order_date">Order Date *</label>
+            <input type="date" id="order_date" name="order_date" class="form-control" value="{{ today_date }}" required>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" for="vehicle_id">Vehicle (Plate / Customer) *</label>
+            <select id="vehicle_id" name="vehicle_id" class="form-select" required>
+                <option value="">-- Select Vehicle --</option>
+                {% for v in vehicles %}
+                <option value="{{ v.vehicle_id }}">{{ v.plate_no }} — {{ v.customer_name }} ({{ v.vehicle_id }})</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" for="service_id">Service Type *</label>
+            <select id="service_id" name="service_id" class="form-select" required>
+                <option value="">-- Select Service --</option>
+                {% for s in services %}
+                <option value="{{ s.service_id }}">{{ s.service_name }} (EGP {{ "{:,.2f}".format(s.price | float) }})</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" for="branch_id">Branch *</label>
+            <select id="branch_id" name="branch_id" class="form-select" required>
+                <option value="">-- Select Branch --</option>
+                {% for b in branches %}
+                <option value="{{ b.branch_id }}">{{ b.branch_name }} ({{ b.branch_id }})</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" for="app_id">Appointment (Optional — Leave blank for Walk-in)</label>
+            <select id="app_id" name="app_id" class="form-select">
+                <option value="">-- Walk-in (No Appointment) --</option>
+                {% for a in appointments %}
+                <option value="{{ a.app_id }}">{{ a.app_id }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" for="status">Initial Status *</label>
+            <select id="status" name="status" class="form-select" required>
+                <option value="Pending">Pending</option>
+                <option value="In Progress" selected>In Progress</option>
+                <option value="Completed">Completed</option>
+                <option value="Cancelled">Cancelled</option>
+            </select>
+        </div>
+
+        <div class="form-group full-width">
+            <label class="form-label" for="notes">Technician / Order Notes</label>
+            <input type="text" id="notes" name="notes" class="form-control" placeholder="e.g. Check brake pads and change engine oil">
+        </div>
+
+        <div class="form-group full-width" style="flex-direction: row; justify-content: flex-end;">
+            <button type="submit" class="btn btn-primary btn-glow">
+                <i class="fa-solid fa-floppy-disk"></i> Save Service Order
+            </button>
+        </div>
+    </form>
+</section>
+{% endblock %}

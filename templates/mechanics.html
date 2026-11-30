@@ -1,0 +1,385 @@
+{% extends "base.html" %}
+
+{% block title %}Mechanics Management{% endblock %}
+{% block page_title %}Mechanics Management{% endblock %}
+{% block page_subtitle %}Manage technicians, supervision hierarchy, trainee probation &amp; workload{% endblock %}
+
+{% block content %}
+<!-- ================= KPI SUMMARY ROW ================= -->
+<section class="kpi-grid">
+    <div class="kpi-card kpi-emerald">
+        <div class="kpi-icon"><i class="fa-solid fa-wrench"></i></div>
+        <div class="kpi-body">
+            <div class="kpi-label">Total Mechanics</div>
+            <div class="kpi-value">{{ total_mechanics }}</div>
+            <div class="kpi-meta"><span>Active workshop staff</span></div>
+        </div>
+    </div>
+
+    <div class="kpi-card kpi-blue">
+        <div class="kpi-icon"><i class="fa-solid fa-user-check"></i></div>
+        <div class="kpi-body">
+            <div class="kpi-label">Salaried Staff</div>
+            <div class="kpi-value">{{ salaried_count }}</div>
+            <div class="kpi-meta"><span>Confirmed technicians</span></div>
+        </div>
+    </div>
+
+    <div class="kpi-card kpi-orange">
+        <div class="kpi-icon"><i class="fa-solid fa-user-clock"></i></div>
+        <div class="kpi-body">
+            <div class="kpi-label">Trainees (No Salary)</div>
+            <div class="kpi-value">{{ trainees_count }}</div>
+            <div class="kpi-meta"><span class="kpi-pill">Probation</span></div>
+        </div>
+    </div>
+
+    <div class="kpi-card kpi-purple">
+        <div class="kpi-icon"><i class="fa-solid fa-clock"></i></div>
+        <div class="kpi-body">
+            <div class="kpi-label">Total Hours Logged</div>
+            <div class="kpi-value">{{ "%.1f"|format(total_hours) }} hrs</div>
+            <div class="kpi-meta"><span>Across all orders</span></div>
+        </div>
+    </div>
+</section>
+
+<!-- ================= ADD / EDIT MECHANIC FORM ================= -->
+<section class="glass-card" style="margin-bottom: 22px;">
+    <div class="card-header">
+        <h2 class="card-title">
+            <i class="fa-solid {% if edit_mechanic %}fa-pen-to-square{% else %}fa-user-plus{% endif %}" style="color: var(--emerald-bright);"></i>
+            <span>{% if edit_mechanic %}Edit Mechanic ({{ edit_mechanic.mech_id }}){% else %}Add New Mechanic{% endif %}</span>
+        </h2>
+        {% if edit_mechanic %}
+        <a href="{{ url_for('mechanics.index') }}" class="btn btn-outline btn-sm">
+            <i class="fa-solid fa-xmark"></i> Cancel Edit
+        </a>
+        {% endif %}
+    </div>
+
+    <form method="POST"
+          action="{% if edit_mechanic %}{{ url_for('mechanics.update', mech_id=edit_mechanic.mech_id) }}{% else %}{{ url_for('mechanics.add') }}{% endif %}">
+        <div class="form-grid">
+            <div class="form-group">
+                <label class="form-label" for="mech_id">Mechanic ID *</label>
+                <input type="text"
+                       id="mech_id"
+                       name="mech_id"
+                       class="form-control"
+                       placeholder="e.g., M1010"
+                       value="{{ edit_mechanic.mech_id if edit_mechanic else '' }}"
+                       {% if edit_mechanic %}readonly{% endif %}
+                       required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="name">Full Name *</label>
+                <input type="text"
+                       id="name"
+                       name="name"
+                       class="form-control"
+                       placeholder="e.g., Karim Hassan"
+                       value="{{ edit_mechanic.name if edit_mechanic else '' }}"
+                       required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="specialty">Specialty *</label>
+                <input type="text"
+                       id="specialty"
+                       name="specialty"
+                       class="form-control"
+                       placeholder="e.g., Engine, Electrical, Brakes"
+                       value="{{ edit_mechanic.specialty if edit_mechanic else '' }}"
+                       required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="hire_date">Hire Date *</label>
+                <input type="date"
+                       id="hire_date"
+                       name="hire_date"
+                       class="form-control"
+                       value="{{ edit_mechanic.hire_date if edit_mechanic else '' }}"
+                       required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="branch_id">Branch *</label>
+                <select id="branch_id" name="branch_id" class="form-select" required>
+                    <option value="">-- Select Branch --</option>
+                    {% for b in branches %}
+                    <option value="{{ b.branch_id }}"
+                        {% if edit_mechanic and edit_mechanic.branch_id == b.branch_id %}selected{% endif %}>
+                        {{ b.branch_name }} ({{ b.branch_id }})
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="supervisor_id">Direct Supervisor (Optional)</label>
+                <select id="supervisor_id" name="supervisor_id" class="form-select">
+                    <option value="">-- No Supervisor (Top-Level) --</option>
+                    {% for sup in supervisors %}
+                        {% if not edit_mechanic or sup.mech_id != edit_mechanic.mech_id %}
+                        <option value="{{ sup.mech_id }}"
+                            {% if edit_mechanic and edit_mechanic.supervisor_id == sup.mech_id %}selected{% endif %}>
+                            {{ sup.name }} ({{ sup.mech_id }} - {{ sup.specialty }})
+                        </option>
+                        {% endif %}
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="form-group full-width">
+                <label class="form-label" for="salary">Monthly Salary in EGP (Leave blank for Trainee / NULL)</label>
+                <input type="number"
+                       id="salary"
+                       name="salary"
+                       class="form-control"
+                       step="0.01"
+                       min="0"
+                       placeholder="Leave empty if Trainee on probation"
+                       value="{{ edit_mechanic.salary if edit_mechanic and edit_mechanic.salary is not none else '' }}">
+            </div>
+
+            <div class="form-group full-width" style="flex-direction: row; justify-content: flex-end; gap: 10px;">
+                <button type="submit" class="btn btn-primary btn-glow">
+                    <i class="fa-solid {% if edit_mechanic %}fa-floppy-disk{% else %}fa-plus{% endif %}"></i>
+                    <span>{% if edit_mechanic %}Save Changes{% else %}Add Mechanic{% endif %}</span>
+                </button>
+            </div>
+        </div>
+    </form>
+</section>
+
+<!-- ================= QUERY 1: MECHANICS & DIRECT SUPERVISORS ================= -->
+<section class="glass-card" style="margin-bottom: 22px;">
+    <div class="card-header" style="flex-wrap: wrap;">
+        <h2 class="card-title">
+            <i class="fa-solid fa-sitemap" style="color: var(--emerald-bright);"></i>
+            <span>Mechanics Directory &amp; Direct Supervisors</span>
+        </h2>
+
+        <form method="GET" action="{{ url_for('mechanics.index') }}" style="display: flex; gap: 8px; align-items: center;">
+            <input type="text"
+                   name="q"
+                   class="form-control"
+                   style="width: 240px; padding: 8px 12px;"
+                   placeholder="Search ID, name, specialty..."
+                   value="{{ search_term }}">
+            <button type="submit" class="btn btn-outline btn-sm">
+                <i class="fa-solid fa-magnifying-glass"></i> Search
+            </button>
+            {% if search_term %}
+            <a href="{{ url_for('mechanics.index') }}" class="btn btn-outline btn-sm">Clear</a>
+            {% endif %}
+        </form>
+    </div>
+
+    <div class="table-responsive">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Mechanic Name</th>
+                    <th>Specialty</th>
+                    <th>Branch</th>
+                    <th>Direct Supervisor</th>
+                    <th>Hire Date</th>
+                    <th>Salary</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for m in mechanics %}
+                <tr>
+                    <td class="text-mono">{{ m.mech_id }}</td>
+                    <td><strong>{{ m.mechanic_name }}</strong></td>
+                    <td><span class="badge badge-info">{{ m.specialty }}</span></td>
+                    <td>{{ m.branch_name }}</td>
+                    <td>
+                        {% if m.supervisor_name %}
+                            {{ m.supervisor_name }}
+                        {% else %}
+                            <span class="badge badge-success">Top-Level</span>
+                        {% endif %}
+                    </td>
+                    <td>{{ m.hire_date }}</td>
+                    <td>
+                        {% if m.salary is not none %}
+                            {{ "{:,.2f}".format(m.salary) }} EGP
+                        {% else %}
+                            <span class="badge badge-warning">Trainee (NULL)</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <div style="display: flex; gap: 6px;">
+                            <a href="{{ url_for('mechanics.index', edit=m.mech_id) }}" class="btn btn-outline btn-sm" title="Edit">
+                                <i class="fa-solid fa-pen"></i>
+                            </a>
+                            <form method="POST"
+                                  action="{{ url_for('mechanics.delete', mech_id=m.mech_id) }}"
+                                  onsubmit="return confirm('Delete mechanic {{ m.mechanic_name }} ({{ m.mech_id }})?');">
+                                <button type="submit" class="btn btn-danger btn-sm" title="Delete">
+                                    <i class="fa-solid fa-trash"></i>
+                                </button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="8" style="text-align: center; color: var(--text-secondary); padding: 24px;">
+                        No mechanics found matching your criteria.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<!-- ================= QUERY 3 & 5: TRAINEES WITHOUT SALARY ================= -->
+<section class="glass-card" style="margin-bottom: 22px;">
+    <div class="card-header">
+        <h2 class="card-title">
+            <i class="fa-solid fa-user-graduate" style="color: var(--orange-bright);"></i>
+            <span>Trainee Mechanics (Pending Salary Assignment)</span>
+        </h2>
+        <span class="badge badge-warning">{{ trainees|length }} Trainee(s)</span>
+    </div>
+
+    <div class="table-responsive">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Trainee Name</th>
+                    <th>Specialty</th>
+                    <th>Hire Date</th>
+                    <th>Branch</th>
+                    <th>Supervisor</th>
+                    <th>Assign Salary After Probation</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for t in trainees %}
+                <tr>
+                    <td class="text-mono">{{ t.mech_id }}</td>
+                    <td><strong>{{ t.trainee_name }}</strong></td>
+                    <td><span class="badge badge-info">{{ t.specialty }}</span></td>
+                    <td>{{ t.hire_date }}</td>
+                    <td>{{ t.branch_name }}</td>
+                    <td>{{ t.supervisor_name or 'None' }}</td>
+                    <td>
+                        <form method="POST"
+                              action="{{ url_for('mechanics.assign_salary', mech_id=t.mech_id) }}"
+                              style="display: flex; gap: 8px; align-items: center;">
+                            <input type="number"
+                                   name="salary"
+                                   class="form-control"
+                                   style="width: 140px; padding: 6px 10px;"
+                                   step="0.01"
+                                   min="1"
+                                   placeholder="e.g. 9500"
+                                   required>
+                            <button type="submit" class="btn btn-primary btn-sm">
+                                <i class="fa-solid fa-check"></i> Assign
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="7" style="text-align: center; color: var(--text-secondary); padding: 20px;">
+                        All mechanics currently have assigned salaries.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<!-- ================= QUERY 2 & 4: WORKLOAD + SPECIALTY STATS ================= -->
+<section class="dashboard-middle-grid">
+    <!-- Query 2: Workload & Total Hours -->
+    <div class="glass-card">
+        <div class="card-header">
+            <h2 class="card-title">
+                <i class="fa-solid fa-gauge-high" style="color: var(--blue-bright);"></i>
+                <span>Mechanic Workload &amp; Hours Worked</span>
+            </h2>
+        </div>
+
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Mechanic</th>
+                        <th>Specialty</th>
+                        <th>Orders</th>
+                        <th>Total Hours</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for w in workload %}
+                    <tr>
+                        <td class="text-mono">{{ w.mech_id }}</td>
+                        <td>{{ w.name }}</td>
+                        <td>{{ w.specialty }}</td>
+                        <td><span class="badge badge-info">{{ w.orders_count }}</span></td>
+                        <td><strong>{{ "%.1f"|format(w.total_hours_worked) }} hrs</strong></td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="5" style="text-align: center; color: var(--text-secondary);">No workload data available.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Query 4: Salary Statistics by Specialty -->
+    <div class="glass-card">
+        <div class="card-header">
+            <h2 class="card-title">
+                <i class="fa-solid fa-chart-pie" style="color: var(--purple-bright);"></i>
+                <span>Salary Stats by Specialty</span>
+            </h2>
+        </div>
+
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Specialty</th>
+                        <th>Total / Salaried</th>
+                        <th>Avg Salary</th>
+                        <th>Max Salary</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for s in specialty_stats %}
+                    <tr>
+                        <td><strong>{{ s.specialty }}</strong></td>
+                        <td>{{ s.total_mechanics }} / {{ s.salaried_mechanics }}</td>
+                        <td>{{ "{:,.2f}".format(s.avg_salary) }} EGP</td>
+                        <td>{{ "{:,.2f}".format(s.max_salary) }} EGP</td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="4" style="text-align: center; color: var(--text-secondary);">No specialty statistics available.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+{% endblock %}

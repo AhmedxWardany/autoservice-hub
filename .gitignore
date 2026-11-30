@@ -1,0 +1,16 @@
+# Virtual Environment
+venv/
+.venv/
+
+# Environment Variables (Database credentials)
+.env
+
+# Python Cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# VS Code & OS files
+.vscode/
+.DS_Store
+Thumbs.db

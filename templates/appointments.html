@@ -1,0 +1,416 @@
+{% extends "base.html" %}
+
+{% block title %}Appointments{% endblock %}
+{% block page_title %}Appointments Management{% endblock %}
+{% block page_subtitle %}Schedule visits, filter by date range, track linked orders &amp; manage cancellations{% endblock %}
+
+{% block content %}
+<!-- ================= KPI SUMMARY ROW ================= -->
+<section class="kpi-grid">
+    <div class="kpi-card kpi-emerald">
+        <div class="kpi-icon"><i class="fa-solid fa-calendar-check"></i></div>
+        <div class="kpi-body">
+            <div class="kpi-label">Total Appointments</div>
+            <div class="kpi-value">{{ total_appointments }}</div>
+            <div class="kpi-meta"><span>All recorded visits</span></div>
+        </div>
+    </div>
+
+    <div class="kpi-card kpi-blue">
+        <div class="kpi-icon"><i class="fa-solid fa-clock"></i></div>
+        <div class="kpi-body">
+            <div class="kpi-label">Scheduled</div>
+            <div class="kpi-value">{{ scheduled_count }}</div>
+            <div class="kpi-meta"><span class="kpi-pill">Upcoming</span></div>
+        </div>
+    </div>
+
+    <div class="kpi-card kpi-purple">
+        <div class="kpi-icon"><i class="fa-solid fa-circle-check"></i></div>
+        <div class="kpi-body">
+            <div class="kpi-label">Completed</div>
+            <div class="kpi-value">{{ completed_count }}</div>
+            <div class="kpi-meta"><span>Finished visits</span></div>
+        </div>
+    </div>
+
+    <div class="kpi-card kpi-orange">
+        <div class="kpi-icon"><i class="fa-solid fa-ban"></i></div>
+        <div class="kpi-body">
+            <div class="kpi-label">Cancelled</div>
+            <div class="kpi-value">{{ cancelled_count }}</div>
+            <div class="kpi-meta"><span class="kpi-pill">Closed</span></div>
+        </div>
+    </div>
+</section>
+
+<!-- ================= ADD / EDIT APPOINTMENT FORM ================= -->
+<section class="glass-card" style="margin-bottom: 22px;">
+    <div class="card-header">
+        <h2 class="card-title">
+            <i class="fa-solid {% if edit_appointment %}fa-pen-to-square{% else %}fa-calendar-plus{% endif %}" style="color: var(--emerald-bright);"></i>
+            <span>{% if edit_appointment %}Edit Appointment ({{ edit_appointment.app_id }}){% else %}Book New Appointment{% endif %}</span>
+        </h2>
+        {% if edit_appointment %}
+        <a href="{{ url_for('appointments.index') }}" class="btn btn-outline btn-sm">
+            <i class="fa-solid fa-xmark"></i> Cancel Edit
+        </a>
+        {% endif %}
+    </div>
+
+    <form method="POST"
+          action="{% if edit_appointment %}{{ url_for('appointments.update', app_id=edit_appointment.app_id) }}{% else %}{{ url_for('appointments.add') }}{% endif %}">
+        <div class="form-grid">
+            <div class="form-group">
+                <label class="form-label" for="app_id">Appointment ID *</label>
+                <input type="text"
+                       id="app_id"
+                       name="app_id"
+                       class="form-control"
+                       placeholder="e.g., APP-115"
+                       value="{{ edit_appointment.app_id if edit_appointment else '' }}"
+                       {% if edit_appointment %}readonly{% endif %}
+                       required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="app_date">Appointment Date *</label>
+                <input type="date"
+                       id="app_date"
+                       name="app_date"
+                       class="form-control"
+                       value="{{ edit_appointment.app_date if edit_appointment else '' }}"
+                       required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="shift">Shift *</label>
+                <select id="shift" name="shift" class="form-select" required>
+                    <option value="">-- Select Shift --</option>
+                    {% for sh in ['Morning', 'Afternoon', 'Evening'] %}
+                    <option value="{{ sh }}"
+                        {% if edit_appointment and edit_appointment.shift == sh %}selected{% endif %}>
+                        {{ sh }}
+                    </option>
+                    {% endfor %}
+                    {% if edit_appointment and edit_appointment.shift not in ['Morning', 'Afternoon', 'Evening'] %}
+                    <option value="{{ edit_appointment.shift }}" selected>{{ edit_appointment.shift }}</option>
+                    {% endif %}
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="status">Status *</label>
+                <select id="status" name="status" class="form-select" required>
+                    {% for st in ['Scheduled', 'Completed', 'Cancelled'] %}
+                    <option value="{{ st }}"
+                        {% if edit_appointment and edit_appointment.status == st %}selected{% elif not edit_appointment and st == 'Scheduled' %}selected{% endif %}>
+                        {{ st }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="branch_id">Branch *</label>
+                <select id="branch_id" name="branch_id" class="form-select" required>
+                    <option value="">-- Select Branch --</option>
+                    {% for b in branches %}
+                    <option value="{{ b.branch_id }}"
+                        {% if edit_appointment and edit_appointment.branch_id == b.branch_id %}selected{% endif %}>
+                        {{ b.branch_name }} ({{ b.branch_id }})
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="vehicle_id">Vehicle &amp; Customer *</label>
+                <select id="vehicle_id" name="vehicle_id" class="form-select" required>
+                    <option value="">-- Select Vehicle --</option>
+                    {% for v in vehicles %}
+                    <option value="{{ v.vehicle_id }}"
+                        {% if edit_appointment and edit_appointment.vehicle_id == v.vehicle_id %}selected{% endif %}>
+                        {{ v.plate_no }} — {{ v.customer_name }} ({{ v.vehicle_id }})
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div style="display: flex; gap: 6px; align-items: center; justify-content: flex-end;">
+                <button type="submit" class="btn btn-primary btn-glow">
+                    <i class="fa-solid {% if edit_appointment %}fa-floppy-disk{% else %}fa-plus{% endif %}"></i>
+                    <span>{% if edit_appointment %}Save Changes{% else %}Book Appointment{% endif %}</span>
+                </button>
+            </div>
+        </div>
+    </form>
+</section>
+
+<!-- ================= QUERY 1 & 5: DETAILED SCHEDULE + DATE RANGE FILTER ================= -->
+<section class="glass-card" style="margin-bottom: 22px;">
+    <div class="card-header" style="flex-wrap: wrap;">
+        <h2 class="card-title">
+            <i class="fa-solid fa-calendar-days" style="color: var(--emerald-bright);"></i>
+            <span>Appointment Schedule (Date Range Filter)</span>
+        </h2>
+
+        <form method="GET" action="{{ url_for('appointments.index') }}" style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
+            <input type="date"
+                   name="start_date"
+                   class="form-control"
+                   style="width: 155px; padding: 7px 10px;"
+                   title="From Date"
+                   value="{{ start_date }}">
+            <span style="color: var(--text-secondary); font-size: 0.85rem;">to</span>
+            <input type="date"
+                   name="end_date"
+                   class="form-control"
+                   style="width: 155px; padding: 7px 10px;"
+                   title="To Date"
+                   value="{{ end_date }}">
+            <input type="text"
+                   name="q"
+                   class="form-control"
+                   style="width: 200px; padding: 7px 10px;"
+                   placeholder="Search ID, plate, customer..."
+                   value="{{ search_term }}">
+            <button type="submit" class="btn btn-outline btn-sm">
+                <i class="fa-solid fa-filter"></i> Filter
+            </button>
+            {% if start_date or end_date or search_term %}
+            <a href="{{ url_for('appointments.index') }}" class="btn btn-outline btn-sm">Reset</a>
+            {% endif %}
+        </form>
+    </div>
+
+    <div class="table-responsive">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>App ID</th>
+                    <th>Date</th>
+                    <th>Shift</th>
+                    <th>Status</th>
+                    <th>Branch</th>
+                    <th>Plate No</th>
+                    <th>Customer</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for a in appointments %}
+                <tr>
+                    <td class="text-mono">{{ a.app_id }}</td>
+                    <td>{{ a.app_date }}</td>
+                    <td><span class="badge badge-info">{{ a.shift }}</span></td>
+                    <td>
+                        {% if a.status == 'Completed' %}
+                            <span class="badge badge-completed">Completed</span>
+                        {% elif a.status == 'Scheduled' %}
+                            <span class="badge badge-scheduled">Scheduled</span>
+                        {% elif a.status == 'Cancelled' %}
+                            <span class="badge badge-cancelled">Cancelled</span>
+                        {% else %}
+                            <span class="badge badge-pending">{{ a.status }}</span>
+                        {% endif %}
+                    </td>
+                    <td>{{ a.branch_name }}</td>
+                    <td class="text-mono">{{ a.plate_no }}</td>
+                    <td><strong>{{ a.customer_name }}</strong></td>
+                    <td>
+    <div style="display: flex; gap: 6px; align-items: center;">
+        <a href="{{ url_for('appointments.index', edit=a.app_id) }}" class="btn btn-outline btn-sm" title="Edit">
+            <i class="fa-solid fa-pen"></i>
+        </a>
+        <form method="POST"
+              action="{{ url_for('appointments.delete', app_id=a.app_id) }}"
+              onsubmit="return confirm('Delete appointment {{ a.app_id }}?');">
+            <button type="submit" class="btn btn-danger btn-sm" title="Delete">
+                <i class="fa-solid fa-trash"></i>
+            </button>
+        </form>
+        {% if a.status == 'Scheduled' %}
+        <form method="POST"
+              action="{{ url_for('appointments.cancel', app_id=a.app_id) }}"
+              onsubmit="return confirm('Cancel appointment {{ a.app_id }} and auto-cancel any linked Pending service order?');">
+            <button type="submit" class="btn btn-reorder btn-sm" title="Cancel Appointment & Linked Pending Order">
+                <i class="fa-solid fa-ban"></i> Cancel
+            </button>
+        </form>
+        {% endif %}
+    </div>
+</td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="8" style="text-align: center; color: var(--text-secondary); padding: 24px;">
+                        No appointments found for the selected filter criteria.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<!-- ================= QUERY 2 & 4: DISTRIBUTION + SCHEDULED-ONLY VEHICLES ================= -->
+<section class="dashboard-middle-grid">
+    <!-- Query 2: Distribution by Branch, Shift, and Status -->
+    <div class="glass-card">
+        <div class="card-header">
+            <h2 class="card-title">
+                <i class="fa-solid fa-chart-bar" style="color: var(--blue-bright);"></i>
+                <span>Distribution by Branch, Shift &amp; Status</span>
+            </h2>
+        </div>
+
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Branch</th>
+                        <th>Shift</th>
+                        <th>Status</th>
+                        <th>Total</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for d in distribution %}
+                    <tr>
+                        <td><strong>{{ d.branch_name }}</strong></td>
+                        <td>{{ d.shift }}</td>
+                        <td>
+                            {% if d.status == 'Completed' %}
+                                <span class="badge badge-completed">Completed</span>
+                            {% elif d.status == 'Scheduled' %}
+                                <span class="badge badge-scheduled">Scheduled</span>
+                            {% elif d.status == 'Cancelled' %}
+                                <span class="badge badge-cancelled">Cancelled</span>
+                            {% else %}
+                                <span class="badge badge-pending">{{ d.status }}</span>
+                            {% endif %}
+                        </td>
+                        <td><span class="badge badge-info">{{ d.total_appointments }}</span></td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="4" style="text-align: center; color: var(--text-secondary);">No distribution data available.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Query 4: Vehicles with Scheduled Appointments Only (EXCEPT) -->
+    <div class="glass-card">
+        <div class="card-header">
+            <h2 class="card-title">
+                <i class="fa-solid fa-car-side" style="color: var(--purple-bright);"></i>
+                <span>Appointment-Only Vehicles</span>
+            </h2>
+            <span class="badge badge-info">{{ scheduled_only_vehicles|length }} Vehicles</span>
+        </div>
+        <p style="font-size: 0.82rem; color: var(--text-secondary); margin-bottom: 14px;">
+            Vehicles that only visit via scheduled appointments (excluding walk-ins via <code>EXCEPT</code>).
+        </p>
+
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Vehicle ID</th>
+                        <th>Visit Type</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for v in scheduled_only_vehicles %}
+                    <tr>
+                        <td>{{ loop.index }}</td>
+                        <td class="text-mono">{{ v.vehicle_id }}</td>
+                        <td><span class="badge badge-success">Scheduled Only</span></td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="3" style="text-align: center; color: var(--text-secondary); padding: 20px;">
+                            No appointment-only vehicles found.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+
+<!-- ================= QUERY 3: TRACK APPOINTMENTS & LINKED SERVICE ORDERS ================= -->
+<section class="glass-card">
+    <div class="card-header">
+        <h2 class="card-title">
+            <i class="fa-solid fa-link" style="color: var(--orange-bright);"></i>
+            <span>Appointments &amp; Linked Service Orders (COALESCE Tracking)</span>
+        </h2>
+    </div>
+
+    <div class="table-responsive">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>App ID</th>
+                    <th>Appointment Date</th>
+                    <th>App Status</th>
+                    <th>Linked Order ID</th>
+                    <th>Order Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in linked_orders %}
+                <tr>
+                    <td class="text-mono">{{ row.app_id }}</td>
+                    <td>{{ row.app_date }}</td>
+                    <td>
+                        {% if row.app_status == 'Completed' %}
+                            <span class="badge badge-completed">Completed</span>
+                        {% elif row.app_status == 'Scheduled' %}
+                            <span class="badge badge-scheduled">Scheduled</span>
+                        {% elif row.app_status == 'Cancelled' %}
+                            <span class="badge badge-cancelled">Cancelled</span>
+                        {% else %}
+                            <span class="badge badge-pending">{{ row.app_status }}</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if row.order_id == 'No Order Yet' %}
+                            <span style="color: var(--text-muted);">{{ row.order_id }}</span>
+                        {% else %}
+                            <span class="text-mono">{{ row.order_id }}</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if row.order_status == 'Completed' %}
+                            <span class="badge badge-completed">Completed</span>
+                        {% elif row.order_status == 'In Progress' %}
+                            <span class="badge badge-in-progress">In Progress</span>
+                        {% elif row.order_status == 'Pending' %}
+                            <span class="badge badge-pending">Pending</span>
+                        {% elif row.order_status == 'Cancelled' %}
+                            <span class="badge badge-cancelled">Cancelled</span>
+                        {% else %}
+                            <span class="badge badge-info">{{ row.order_status }}</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="5" style="text-align: center; color: var(--text-secondary); padding: 20px;">
+                        No appointments to track yet.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

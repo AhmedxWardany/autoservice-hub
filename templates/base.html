@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Dashboard{% endblock %} | AutoService Hub</title>
+
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <!-- Font Awesome 6 Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+    <!-- Main Design System CSS -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+
+    {% block extra_head %}{% endblock %}
+</head>
+<body>
+    <!-- Ambient Background Glows -->
+    <div class="bg-glow bg-glow-1"></div>
+    <div class="bg-glow bg-glow-2"></div>
+
+    <div class="app-layout" id="appLayout">
+        <!-- ================= SIDEBAR ================= -->
+        <aside class="sidebar" id="sidebar">
+            <!-- Brand Logo -->
+            <div class="sidebar-brand">
+                <a href="{{ url_for('dashboard.index') }}" class="brand-link">
+                    <div class="brand-icon">
+                        <i class="fa-solid fa-car-side"></i>
+                    </div>
+                    <span class="brand-text">AutoService <span>Hub</span></span>
+                </a>
+            </div>
+
+            <!-- 11 Navigation Sections -->
+            <nav class="sidebar-nav">
+                <a href="{{ url_for('dashboard.index') }}"
+                   class="nav-item {% if active_page == 'dashboard' %}active{% endif %}"
+                   title="Dashboard">
+                    <i class="fa-solid fa-house"></i>
+                    <span class="nav-label">Dashboard</span>
+                </a>
+
+                <a href="{{ url_for('branches.index') }}" class="nav-item {% if active_page == 'branches' %}active{% endif %}" title="Branches">
+                    <i class="fa-solid fa-building"></i>
+                    <span class="nav-label">Branches</span>
+                </a>
+
+                <a href="{{ url_for('customers.index') }}" class="nav-item {% if active_page == 'customers' %}active{% endif %}" title="Customers">
+                    <i class="fa-solid fa-users"></i>
+                    <span class="nav-label">Customers</span>
+                </a>
+
+                <a href="{{ url_for('vehicles.index') }}" class="nav-item {% if active_page == 'vehicles' %}active{% endif %}" title="Vehicles">
+                    <i class="fa-solid fa-car"></i>
+                    <span class="nav-label">Vehicles</span>
+                </a>
+
+                <a href="{{ url_for('mechanics.index') }}" class="nav-item {% if active_page == 'mechanics' %}active{% endif %}" title="Mechanics">
+                    <i class="fa-solid fa-wrench"></i>
+                    <span class="nav-label">Mechanics</span>
+                </a>
+
+                <a href="{{ url_for('services.index') }}" class="nav-item {% if active_page == 'services' %}active{% endif %}" title="Services">
+                    <i class="fa-solid fa-gear"></i>
+                    <span class="nav-label">Services</span>
+                </a>
+
+                <a href="{{ url_for('appointments.index') }}" class="nav-item {% if active_page == 'appointments' %}active{% endif %}" title="Appointments">
+                    <i class="fa-solid fa-calendar-check"></i>
+                    <span class="nav-label">Appointments</span>
+                </a>
+
+                <a href="{{ url_for('service_orders.index') }}" class="nav-item {% if active_page == 'service_orders' %}active{% endif %}" title="Service Orders">
+                    <i class="fa-solid fa-clipboard-list"></i>
+                    <span class="nav-label">Service Orders</span>
+                </a>
+
+                <a href="{{ url_for('payments.index') }}" class="nav-item {% if active_page == 'payments' %}active{% endif %}" title="Payments">
+                    <i class="fa-solid fa-credit-card"></i>
+                    <span class="nav-label">Payments</span>
+                </a>
+
+                <a href="{{ url_for('inventory.index') }}" class="nav-item {% if active_page == 'inventory' %}active{% endif %}" title="Inventory">
+                    <i class="fa-solid fa-boxes-stacked"></i>
+                    <span class="nav-label">Inventory</span>
+                </a>
+
+                <a href="{{ url_for('reports.index') }}" class="nav-item {% if active_page == 'reports' %}active{% endif %}" title="Reports & Analytics">
+                    <i class="fa-solid fa-chart-column"></i>
+                    <span class="nav-label">Reports &amp; Analytics</span>
+                </a>
+            </nav>
+
+            <!-- Sidebar Footer: Collapse + Profile -->
+            <div class="sidebar-footer">
+                <button type="button" class="collapse-btn" id="collapseSidebarBtn" title="Collapse Menu">
+                    <i class="fa-solid fa-circle-chevron-left" id="collapseIcon"></i>
+                    <span class="nav-label">Collapse Menu</span>
+                </button>
+
+                <div class="user-profile">
+                    <div class="user-avatar">
+                        <i class="fa-solid fa-user"></i>
+                    </div>
+                    <div class="user-info">
+                        <div class="user-name">Ahmed Wardany</div>
+                        <div class="user-role">Administrator</div>
+                    </div>
+                    <i class="fa-solid fa-chevron-down profile-chevron"></i>
+                </div>
+            </div>
+        </aside>
+
+        <!-- ================= MAIN WORKSPACE ================= -->
+        <div class="main-wrapper">
+            <!-- Top Header -->
+            <header class="top-header">
+                <div class="header-left">
+                    <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Toggle Menu">
+                        <i class="fa-solid fa-bars"></i>
+                    </button>
+                    <div class="page-title-group">
+                        <span class="title-accent-bar"></span>
+                        <div>
+                            <h1 class="page-title">{% block page_title %}Dashboard Overview{% endblock %}</h1>
+                            <p class="page-subtitle">{% block page_subtitle %}Welcome back, Ahmed! 👋{% endblock %}</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="header-right">
+                    <!-- Search Box -->
+                    <div class="search-box">
+                        <i class="fa-solid fa-magnifying-glass"></i>
+                        <input type="text" id="globalSearch" placeholder="Search..." autocomplete="off">
+                    </div>
+
+                    <!-- Low Stock Notifications Bell -->
+                    <a href="#low-stock-ale{{ url_for('dashboard.index') }}#low-stock-alertsrts" class="notification-btn" title="Low Stock Alerts">
+                        <i class="fa-regular fa-bell"></i>
+                        {% if global_low_stock_count is defined and global_low_stock_count > 0 %}
+                        <span class="notification-badge">{{ global_low_stock_count }}</span>
+                        {% endif %}
+                    </a>
+
+                    <!-- Primary Action Button -->
+                    <a href="{{ url_for('service_orders.index') }}#new-order-form" class="btn btn-primary btn-glow">
+                        <span>New Order</span>
+                        <i class="fa-solid fa-plus"></i>
+                    </a>
+                </div>
+            </header>
+
+            <!-- Flash Messages -->
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                <div class="flash-container">
+                    {% for category, message in messages %}
+                    <div class="flash-message flash-{{ category }}">
+                        <div class="flash-content">
+                            <i class="fa-solid {% if category == 'success' %}fa-circle-check{% elif category == 'danger' or category == 'error' %}fa-circle-exclamation{% elif category == 'warning' %}fa-triangle-exclamation{% else %}fa-circle-info{% endif %}"></i>
+                            <span>{{ message }}</span>
+                        </div>
+                        <button type="button" class="flash-close" aria-label="Close">&times;</button>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% endif %}
+            {% endwith %}
+
+            <!-- Main Dynamic Content -->
+            <main class="main-content">
+                {% block content %}{% endblock %}
+            </main>
+        </div>
+    </div>
+
+    <!-- Main JS -->
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+    {% block extra_scripts %}{% endblock %}
+</body>
+</html>

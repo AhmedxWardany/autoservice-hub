@@ -1,0 +1,326 @@
+{% extends "base.html" %}
+
+{% block title %}Branches{% endblock %}
+{% block page_title %}Branch Management{% endblock %}
+{% block page_subtitle %}Monitor branch staffing, monthly payroll, budgets, and collected revenue.{% endblock %}
+
+{% block content %}
+<!-- ================= KPI SUMMARY CARDS ================= -->
+<div class="kpi-grid">
+    <div class="kpi-card kpi-emerald">
+        <div class="kpi-icon"><i class="fa-solid fa-building"></i></div>
+        <div class="kpi-body">
+            <div class="kpi-label">Total Branches</div>
+            <div class="kpi-value">{{ total_branches }}</div>
+            <div class="kpi-meta">
+                <span class="kpi-pill">{{ above_avg_branches|length }} Above Avg</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="kpi-card kpi-blue">
+        <div class="kpi-icon"><i class="fa-solid fa-sack-dollar"></i></div>
+        <div class="kpi-body">
+            <div class="kpi-label">Collected Revenue</div>
+            <div class="kpi-value">{{ "{:,.0f}".format(total_revenue) }} EGP</div>
+            <div class="kpi-meta"><span>Paid orders across branches</span></div>
+        </div>
+    </div>
+
+    <div class="kpi-card kpi-purple">
+        <div class="kpi-icon"><i class="fa-solid fa-money-check-dollar"></i></div>
+        <div class="kpi-body">
+            <div class="kpi-label">Total Monthly Payroll</div>
+            <div class="kpi-value">{{ "{:,.0f}".format(total_payroll) }} EGP</div>
+            <div class="kpi-meta"><span>Avg Budget: {{ "{:,.0f}".format(avg_budget) }}</span></div>
+        </div>
+    </div>
+
+    <div class="kpi-card kpi-orange">
+        <div class="kpi-icon"><i class="fa-solid fa-triangle-exclamation"></i></div>
+        <div class="kpi-body">
+            <div class="kpi-label">Inactive Branches</div>
+            <div class="kpi-value">{{ inactive_branches|length }}</div>
+            <div class="kpi-meta">
+                <span class="kpi-pill">0 Service Orders</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ================= QUERY 1: STAFFING & PAYROLL TABLE ================= -->
+<div class="glass-card" style="margin-bottom: 22px;">
+    <div class="card-header" style="flex-wrap: wrap;">
+        <div class="card-title">
+            <i class="fa-solid fa-users-gear" style="color: var(--emerald-bright);"></i>
+            <span>Branch Staffing &amp; Monthly Payroll</span>
+        </div>
+
+        <form method="GET" action="{{ url_for('branches.index') }}" style="display: flex; gap: 10px; align-items: center;">
+            <input
+                type="text"
+                name="q"
+                value="{{ search_term }}"
+                class="form-control"
+                placeholder="Search by ID, name, or city..."
+                style="width: 240px;"
+            >
+            <button type="submit" class="btn btn-primary btn-sm">
+                <i class="fa-solid fa-magnifying-glass"></i> Filter
+            </button>
+            {% if search_term %}
+            <a href="{{ url_for('branches.index') }}" class="btn btn-outline btn-sm">Reset</a>
+            {% endif %}
+        </form>
+    </div>
+
+    <div class="table-responsive">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Branch ID</th>
+                    <th>Branch Name</th>
+                    <th>City</th>
+                    <th>Budget (EGP)</th>
+                    <th>Mechanics</th>
+                    <th>Monthly Payroll (EGP)</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for b in branches %}
+                <tr>
+                    <td class="text-mono">{{ b.branch_id }}</td>
+                    <td><strong>{{ b.branch_name }}</strong></td>
+                    <td>{{ b.city }}</td>
+                    <td>{{ "{:,.2f}".format(b.budget or 0) }}</td>
+                    <td>
+                        <span class="badge badge-info">{{ b.mechanics_count }} Mechanics</span>
+                    </td>
+                    <td>
+                        {% if b.total_monthly_payroll %}
+                            {{ "{:,.2f}".format(b.total_monthly_payroll) }}
+                        {% else %}
+                            <span class="badge badge-warning">No Payroll</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <form method="POST"
+                              action="{{ url_for('branches.remove', branch_id=b.branch_id) }}"
+                              onsubmit="return confirm('Delete branch {{ b.branch_id }}?');"
+                              style="display: inline;">
+                            <button type="submit" class="btn btn-danger btn-sm">
+                                <i class="fa-solid fa-trash"></i>
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="7" style="text-align: center; color: var(--text-secondary); padding: 24px;">
+                        No branches found matching your filter.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- ================= QUERY 2 & QUERY 3: REVENUE & ABOVE AVG BUDGET ================= -->
+<div class="dashboard-middle-grid">
+    <!-- Query 2: Collected Revenue per Branch -->
+    <div class="glass-card">
+        <div class="card-header">
+            <div class="card-title">
+                <i class="fa-solid fa-chart-line" style="color: var(--blue-bright);"></i>
+                <span>Collected Revenue per Branch (Paid)</span>
+            </div>
+        </div>
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Branch ID</th>
+                        <th>Branch Name</th>
+                        <th>Collected Revenue</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in revenue_list %}
+                    <tr>
+                        <td class="text-mono">{{ r.branch_id }}</td>
+                        <td>{{ r.branch_name }}</td>
+                        <td>
+                            <span class="badge badge-success">{{ "{:,.2f}".format(r.collected_revenue or 0) }} EGP</span>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="3" style="text-align: center; color: var(--text-secondary);">No paid revenue recorded yet.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Query 3: Branches Above Company Average Budget -->
+    <div class="glass-card">
+        <div class="card-header">
+            <div class="card-title">
+                <i class="fa-solid fa-arrow-trend-up" style="color: var(--purple-bright);"></i>
+                <span>Above Average Budget</span>
+            </div>
+            <span class="badge badge-info">Avg: {{ "{:,.0f}".format(avg_budget) }}</span>
+        </div>
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Branch</th>
+                        <th>City</th>
+                        <th>Budget</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for ab in above_avg_branches %}
+                    <tr>
+                        <td>
+                            <span class="text-mono">{{ ab.branch_id }}</span> - {{ ab.branch_name }}
+                        </td>
+                        <td>{{ ab.city }}</td>
+                        <td><strong>{{ "{:,.0f}".format(ab.budget) }}</strong></td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="3" style="text-align: center; color: var(--text-secondary);">No branches above average.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- ================= QUERY 4: INACTIVE BRANCHES ================= -->
+<div class="glass-card" style="margin-bottom: 22px;">
+    <div class="card-header">
+        <div class="card-title">
+            <i class="fa-solid fa-circle-pause" style="color: var(--orange-bright);"></i>
+            <span>Inactive Branches (Zero Service Orders)</span>
+        </div>
+        <span class="badge badge-warning">{{ inactive_branches|length }} Inactive</span>
+    </div>
+    <div class="table-responsive">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Branch ID</th>
+                    <th>Branch Name</th>
+                    <th>City</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for ib in inactive_branches %}
+                <tr>
+                    <td class="text-mono">{{ ib.branch_id }}</td>
+                    <td>{{ ib.branch_name }}</td>
+                    <td>{{ ib.city }}</td>
+                    <td><span class="badge badge-warning">No Orders Yet</span></td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="4" style="text-align: center; color: var(--text-secondary);">
+                        All branches currently have active service orders.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- ================= DML FORMS: INCREASE BUDGET & ADD BRANCH ================= -->
+<div class="dashboard-middle-grid" style="grid-template-columns: 1fr 1fr;">
+    <!-- Query 5: Increase Branch Budget -->
+    <div class="glass-card">
+        <div class="card-header">
+            <div class="card-title">
+                <i class="fa-solid fa-coins" style="color: var(--emerald-bright);"></i>
+                <span>Increase Branch Budget</span>
+            </div>
+        </div>
+        <form method="POST" action="{{ url_for('branches.update_budget') }}" class="form-grid">
+            <div class="form-group full-width">
+                <label class="form-label" for="budgetBranchSelect">Select Branch</label>
+                <select id="budgetBranchSelect" name="branch_id" class="form-select" required>
+                    <option value="">-- Choose Branch --</option>
+                    {% for b in branches %}
+                    <option value="{{ b.branch_id }}">
+                        {{ b.branch_id }} - {{ b.branch_name }} ({{ "{:,.0f}".format(b.budget or 0) }} EGP)
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="form-group full-width">
+                <label class="form-label" for="budgetAmount">Amount to Add (EGP)</label>
+                <input
+                    type="number"
+                    step="0.01"
+                    id="budgetAmount"
+                    name="amount"
+                    class="form-control"
+                    placeholder="e.g. 50000"
+                    required
+                >
+            </div>
+
+            <div class="form-group full-width">
+                <button type="submit" class="btn btn-primary btn-glow">
+                    <i class="fa-solid fa-plus-circle"></i> Update Budget
+                </button>
+            </div>
+        </form>
+    </div>
+
+    <!-- Add New Branch -->
+    <div class="glass-card">
+        <div class="card-header">
+            <div class="card-title">
+                <i class="fa-solid fa-building-circle-arrow-right" style="color: var(--blue-bright);"></i>
+                <span>Add New Branch</span>
+            </div>
+        </div>
+        <form method="POST" action="{{ url_for('branches.add') }}" class="form-grid">
+            <div class="form-group">
+                <label class="form-label" for="branchId">Branch ID</label>
+                <input type="text" id="branchId" name="branch_id" class="form-control" placeholder="e.g. BR06" required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="branchCity">City</label>
+                <input type="text" id="branchCity" name="city" class="form-control" placeholder="e.g. Zagazig" required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="branchName">Branch Name</label>
+                <input type="text" id="branchName" name="branch_name" class="form-control" placeholder="e.g. Zagazig Main" required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="branchBudget">Initial Budget (EGP)</label>
+                <input type="number" step="0.01" id="branchBudget" name="budget" class="form-control" placeholder="e.g. 250000" required>
+            </div>
+
+            <div class="form-group full-width">
+                <button type="submit" class="btn btn-primary">
+                    <i class="fa-solid fa-plus"></i> Add Branch
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

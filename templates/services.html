@@ -1,0 +1,326 @@
+{% extends "base.html" %}
+
+{% block title %}Services Management{% endblock %}
+{% block page_title %}Services Management{% endblock %}
+{% block page_subtitle %}Manage service catalog, pricing tiers, demand rankings &amp; unused services{% endblock %}
+
+{% block content %}
+<!-- ================= KPI SUMMARY ROW ================= -->
+<section class="kpi-grid">
+    <div class="kpi-card kpi-emerald">
+        <div class="kpi-icon"><i class="fa-solid fa-gear"></i></div>
+        <div class="kpi-body">
+            <div class="kpi-label">Total Services</div>
+            <div class="kpi-value">{{ total_services }}</div>
+            <div class="kpi-meta"><span>In catalog</span></div>
+        </div>
+    </div>
+
+    <div class="kpi-card kpi-blue">
+        <div class="kpi-icon"><i class="fa-solid fa-tags"></i></div>
+        <div class="kpi-body">
+            <div class="kpi-label">Average Price</div>
+            <div class="kpi-value">{{ "{:,.2f}".format(avg_price) }} EGP</div>
+            <div class="kpi-meta"><span>Company benchmark</span></div>
+        </div>
+    </div>
+
+    <div class="kpi-card kpi-purple">
+        <div class="kpi-icon"><i class="fa-solid fa-arrow-trend-up"></i></div>
+        <div class="kpi-body">
+            <div class="kpi-label">Above-Avg Priced</div>
+            <div class="kpi-value">{{ above_avg_count }}</div>
+            <div class="kpi-meta"><span>Premium services</span></div>
+        </div>
+    </div>
+
+    <div class="kpi-card kpi-orange">
+        <div class="kpi-icon"><i class="fa-solid fa-triangle-exclamation"></i></div>
+        <div class="kpi-body">
+            <div class="kpi-label">Unrequested Services</div>
+            <div class="kpi-value">{{ unrequested_count }}</div>
+            <div class="kpi-meta"><span class="kpi-pill">0 Orders</span></div>
+        </div>
+    </div>
+</section>
+
+<!-- ================= ADD / EDIT SERVICE FORM (QUERY 5) ================= -->
+<section class="glass-card" style="margin-bottom: 22px;">
+    <div class="card-header">
+        <h2 class="card-title">
+            <i class="fa-solid {% if edit_service %}fa-pen-to-square{% else %}fa-circle-plus{% endif %}" style="color: var(--emerald-bright);"></i>
+            <span>{% if edit_service %}Edit Service ({{ edit_service.service_id }}){% else %}Add New Service Type{% endif %}</span>
+        </h2>
+        {% if edit_service %}
+        <a href="{{ url_for('services.index') }}" class="btn btn-outline btn-sm">
+            <i class="fa-solid fa-xmark"></i> Cancel Edit
+        </a>
+        {% endif %}
+    </div>
+
+    <form method="POST"
+          action="{% if edit_service %}{{ url_for('services.update', service_id=edit_service.service_id) }}{% else %}{{ url_for('services.add') }}{% endif %}">
+        <div class="form-grid">
+            <div class="form-group">
+                <label class="form-label" for="service_id">Service ID *</label>
+                <input type="text"
+                       id="service_id"
+                       name="service_id"
+                       class="form-control"
+                       placeholder="e.g., SRV11"
+                       value="{{ edit_service.service_id if edit_service else '' }}"
+                       {% if edit_service %}readonly{% endif %}
+                       required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="service_name">Service Name *</label>
+                <input type="text"
+                       id="service_name"
+                       name="service_name"
+                       class="form-control"
+                       placeholder="e.g., Wheel Alignment & Balancing"
+                       value="{{ edit_service.service_name if edit_service else '' }}"
+                       required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="price">Price (EGP) *</label>
+                <input type="number"
+                       id="price"
+                       name="price"
+                       class="form-control"
+                       step="0.01"
+                       min="0.01"
+                       placeholder="e.g., 450.00"
+                       value="{{ edit_service.price if edit_service else '' }}"
+                       required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="est_hours">Estimated Hours (Whole Number) *</label>
+                <input type="number"
+                       id="est_hours"
+                       name="est_hours"
+                       class="form-control"
+                       min="1"
+                       step="1"
+                       placeholder="e.g., 2"
+                       value="{{ edit_service.est_hours if edit_service else '' }}"
+                       required>
+            </div>
+
+            <div class="form-group full-width" style="flex-direction: row; justify-content: flex-end; gap: 10px;">
+                <button type="submit" class="btn btn-primary btn-glow">
+                    <i class="fa-solid {% if edit_service %}fa-floppy-disk{% else %}fa-plus{% endif %}"></i>
+                    <span>{% if edit_service %}Save Changes{% else %}Add Service{% endif %}</span>
+                </button>
+            </div>
+        </div>
+    </form>
+</section>
+
+<!-- ================= QUERY 1: SERVICE CATALOG & PRICING ================= -->
+<section class="glass-card" style="margin-bottom: 22px;">
+    <div class="card-header" style="flex-wrap: wrap;">
+        <h2 class="card-title">
+            <i class="fa-solid fa-list-check" style="color: var(--emerald-bright);"></i>
+            <span>Service Catalog &amp; Pricing</span>
+        </h2>
+
+        <form method="GET" action="{{ url_for('services.index') }}" style="display: flex; gap: 8px; align-items: center;">
+            <input type="text"
+                   name="q"
+                   class="form-control"
+                   style="width: 240px; padding: 8px 12px;"
+                   placeholder="Search ID or service name..."
+                   value="{{ search_term }}">
+            <button type="submit" class="btn btn-outline btn-sm">
+                <i class="fa-solid fa-magnifying-glass"></i> Search
+            </button>
+            {% if search_term %}
+            <a href="{{ url_for('services.index') }}" class="btn btn-outline btn-sm">Clear</a>
+            {% endif %}
+        </form>
+    </div>
+
+    <div class="table-responsive">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Service ID</th>
+                    <th>Service Name</th>
+                    <th>Price</th>
+                    <th>Est. Hours</th>
+                    <th>Pricing Tier</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for s in services %}
+                <tr>
+                    <td class="text-mono">{{ s.service_id }}</td>
+                    <td><strong>{{ s.service_name }}</strong></td>
+                    <td>{{ "{:,.2f}".format(s.price) }} EGP</td>
+                    <td><span class="badge badge-info">{{ s.est_hours }} hr{{ 's' if s.est_hours > 1 else '' }}</span></td>
+                    <td>
+                        {% if s.price > avg_price %}
+                            <span class="badge badge-warning">Above Avg</span>
+                        {% else %}
+                            <span class="badge badge-success">Standard</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <div style="display: flex; gap: 6px;">
+                            <a href="{{ url_for('services.index', edit=s.service_id) }}" class="btn btn-outline btn-sm" title="Edit">
+                                <i class="fa-solid fa-pen"></i>
+                            </a>
+                            <form method="POST"
+                                  action="{{ url_for('services.delete', service_id=s.service_id) }}"
+                                  onsubmit="return confirm('Delete service {{ s.service_name }} ({{ s.service_id }})?');">
+                                <button type="submit" class="btn btn-danger btn-sm" title="Delete">
+                                    <i class="fa-solid fa-trash"></i>
+                                </button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="6" style="text-align: center; color: var(--text-secondary); padding: 24px;">
+                        No services found matching your search.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<!-- ================= QUERY 2 & 3: MOST REQUESTED + UNREQUESTED ================= -->
+<section class="dashboard-middle-grid">
+    <!-- Query 2: Most Requested Services -->
+    <div class="glass-card">
+        <div class="card-header">
+            <h2 class="card-title">
+                <i class="fa-solid fa-fire" style="color: var(--blue-bright);"></i>
+                <span>Most Requested Services</span>
+            </h2>
+        </div>
+
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Service Name</th>
+                        <th>Price</th>
+                        <th>Orders Count</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for m in most_requested %}
+                    <tr>
+                        <td class="text-mono">{{ m.service_id }}</td>
+                        <td>{{ m.service_name }}</td>
+                        <td>{{ "{:,.2f}".format(m.price) }} EGP</td>
+                        <td>
+                            {% if m.orders_count > 0 %}
+                                <span class="badge badge-success">{{ m.orders_count }} order{{ 's' if m.orders_count > 1 else '' }}</span>
+                            {% else %}
+                                <span class="badge badge-warning">0 orders</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="4" style="text-align: center; color: var(--text-secondary);">No service demand data available.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Query 3: Unrequested Services -->
+    <div class="glass-card">
+        <div class="card-header">
+            <h2 class="card-title">
+                <i class="fa-solid fa-box-open" style="color: var(--orange-bright);"></i>
+                <span>Unrequested Services (Zero Orders)</span>
+            </h2>
+            <span class="badge badge-warning">{{ unrequested|length }}</span>
+        </div>
+
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Service Name</th>
+                        <th>Price</th>
+                        <th>Hours</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for u in unrequested %}
+                    <tr>
+                        <td class="text-mono">{{ u.service_id }}</td>
+                        <td>{{ u.service_name }}</td>
+                        <td>{{ "{:,.2f}".format(u.price) }} EGP</td>
+                        <td>{{ u.est_hours }} hr{{ 's' if u.est_hours > 1 else '' }}</td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="4" style="text-align: center; color: var(--text-secondary); padding: 20px;">
+                            Every service in the catalog has been requested at least once.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+
+<!-- ================= QUERY 4: SERVICES PRICED ABOVE COMPANY AVERAGE ================= -->
+<section class="glass-card">
+    <div class="card-header">
+        <h2 class="card-title">
+            <i class="fa-solid fa-crown" style="color: var(--purple-bright);"></i>
+            <span>Services Priced Above Company Average</span>
+        </h2>
+        <span class="badge badge-info">Avg Benchmark: {{ "{:,.2f}".format(avg_price) }} EGP</span>
+    </div>
+
+    <div class="table-responsive">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Service ID</th>
+                    <th>Service Name</th>
+                    <th>Price</th>
+                    <th>Est. Hours</th>
+                    <th>Above Average By</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for a in above_average %}
+                <tr>
+                    <td class="text-mono">{{ a.service_id }}</td>
+                    <td><strong>{{ a.service_name }}</strong></td>
+                    <td>{{ "{:,.2f}".format(a.price) }} EGP</td>
+                    <td>{{ a.est_hours }} hr{{ 's' if a.est_hours > 1 else '' }}</td>
+<td><span class="badge badge-warning">+{{ "{:,.2f}".format((a.price | float) - avg_price) }} EGP</span></td>                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="5" style="text-align: center; color: var(--text-secondary); padding: 20px;">
+                        No services priced above the company average.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

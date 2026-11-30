@@ -1,0 +1,414 @@
+{% extends "base.html" %}
+
+{% block title %}Vehicles{% endblock %}
+{% block page_title %}Vehicle Management{% endblock %}
+{% block page_subtitle %}Track registered vehicles, high-mileage alerts, missing odometer readings, and fleet breakdown by make.{% endblock %}
+
+{% block content %}
+<!-- ================= KPI SUMMARY CARDS ================= -->
+<div class="kpi-grid">
+    <div class="kpi-card kpi-emerald">
+        <div class="kpi-icon"><i class="fa-solid fa-car"></i></div>
+        <div class="kpi-body">
+            <div class="kpi-label">Total Vehicles</div>
+            <div class="kpi-value">{{ vehicles|length }}</div>
+            <div class="kpi-meta"><span>Registered in fleet</span></div>
+        </div>
+    </div>
+
+    <div class="kpi-card kpi-blue">
+        <div class="kpi-icon"><i class="fa-solid fa-gauge-high"></i></div>
+        <div class="kpi-body">
+            <div class="kpi-label">High-Mileage Cars</div>
+            <div class="kpi-value">{{ high_mileage|length }}</div>
+            <div class="kpi-meta">
+                <span class="kpi-pill">&gt; {{ "{:,}".format(min_mileage) }} km</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="kpi-card kpi-orange">
+        <div class="kpi-icon"><i class="fa-solid fa-circle-question"></i></div>
+        <div class="kpi-body">
+            <div class="kpi-label">Missing Mileage</div>
+            <div class="kpi-value">{{ missing_mileage|length }}</div>
+            <div class="kpi-meta">
+                <span class="kpi-pill">NULL Odometer</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="kpi-card kpi-purple">
+        <div class="kpi-icon"><i class="fa-solid fa-tags"></i></div>
+        <div class="kpi-body">
+            <div class="kpi-label">Unique Makes</div>
+            <div class="kpi-value">{{ make_counts|length }}</div>
+            <div class="kpi-meta"><span>Brands serviced</span></div>
+        </div>
+    </div>
+</div>
+
+<!-- ================= QUERY 1: VEHICLE REGISTRY ================= -->
+<div class="glass-card" style="margin-bottom: 22px;">
+    <div class="card-header" style="flex-wrap: wrap;">
+        <div class="card-title">
+            <i class="fa-solid fa-car-side" style="color: var(--emerald-bright);"></i>
+            <span>Vehicle Registry &amp; Owner Details</span>
+        </div>
+
+        <form method="GET" action="{{ url_for('vehicles.index') }}" style="display: flex; gap: 10px; align-items: center;">
+            <input type="hidden" name="min_mileage" value="{{ min_mileage }}">
+            <input
+                type="text"
+                name="q"
+                value="{{ search_term }}"
+                class="form-control"
+                placeholder="Search ID, plate, make, model, owner..."
+                style="width: 280px;"
+            >
+            <button type="submit" class="btn btn-primary btn-sm">
+                <i class="fa-solid fa-magnifying-glass"></i> Filter
+            </button>
+            {% if search_term %}
+            <a href="{{ url_for('vehicles.index', min_mileage=min_mileage) }}" class="btn btn-outline btn-sm">Reset</a>
+            {% endif %}
+        </form>
+    </div>
+
+    <div class="table-responsive">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Vehicle ID</th>
+                    <th>Plate No</th>
+                    <th>Make &amp; Model</th>
+                    <th>Year</th>
+                    <th>Mileage (km)</th>
+                    <th>Owner</th>
+                    <th>Owner Phone</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for v in vehicles %}
+                <tr>
+                    <td class="text-mono">{{ v.vehicle_id }}</td>
+                    <td><span class="badge badge-info">{{ v.plate_no }}</span></td>
+                    <td><strong>{{ v.make }}</strong> {{ v.model }}</td>
+                    <td>{{ v.model_year }}</td>
+                    <td>
+                        {% if v.mileage is not none %}
+                            {% if v.mileage > min_mileage %}
+                                <span class="badge badge-danger">{{ "{:,}".format(v.mileage) }} km</span>
+                            {% else %}
+                                {{ "{:,}".format(v.mileage) }} km
+                            {% endif %}
+                        {% else %}
+                            <span class="badge badge-warning">Missing</span>
+                        {% endif %}
+                    </td>
+                    <td>{{ v.owner_name }}</td>
+                    <td>{{ v.owner_phone }}</td>
+                    <td style="white-space: nowrap;">
+                        <button
+                            type="button"
+                            class="btn btn-outline btn-sm"
+                            title="Edit Vehicle"
+                            onclick="fillEditVehicle('{{ v.vehicle_id }}', '{{ v.plate_no|e }}', '{{ v.make|e }}', '{{ v.model|e }}', '{{ v.model_year }}', '{{ v.mileage if v.mileage is not none else '' }}', '{{ v.cust_id }}')"
+                        >
+                            <i class="fa-solid fa-pen"></i>
+                        </button>
+                        <form method="POST"
+                              action="{{ url_for('vehicles.remove', vehicle_id=v.vehicle_id) }}"
+                              onsubmit="return confirm('Remove vehicle {{ v.vehicle_id }} ({{ v.plate_no }})?');"
+                              style="display: inline;">
+                            <button type="submit" class="btn btn-danger btn-sm" title="Remove Vehicle">
+                                <i class="fa-solid fa-trash"></i>
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="8" style="text-align: center; color: var(--text-secondary); padding: 24px;">
+                        No vehicles found matching your search.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- ================= QUERY 2 & QUERY 4: HIGH MILEAGE & COUNT BY MAKE ================= -->
+<div class="dashboard-middle-grid">
+    <!-- Query 2: High-Mileage Vehicles -->
+    <div class="glass-card">
+        <div class="card-header" style="flex-wrap: wrap;">
+            <div class="card-title">
+                <i class="fa-solid fa-road" style="color: var(--blue-bright);"></i>
+                <span>High-Mileage Vehicles (&gt; {{ "{:,}".format(min_mileage) }} km)</span>
+            </div>
+
+            <form method="GET" action="{{ url_for('vehicles.index') }}" style="display: flex; gap: 8px; align-items: center;">
+                {% if search_term %}
+                <input type="hidden" name="q" value="{{ search_term }}">
+                {% endif %}
+                <input
+                    type="number"
+                    name="min_mileage"
+                    value="{{ min_mileage }}"
+                    class="form-control"
+                    style="width: 120px; padding: 6px 10px;"
+                    min="0"
+                    step="10000"
+                >
+                <button type="submit" class="btn btn-outline btn-sm">Apply</button>
+            </form>
+        </div>
+
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Plate No</th>
+                        <th>Vehicle</th>
+                        <th>Year</th>
+                        <th>Mileage</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for hm in high_mileage %}
+                    <tr>
+                        <td class="text-mono">{{ hm.vehicle_id }}</td>
+                        <td>{{ hm.plate_no }}</td>
+                        <td><strong>{{ hm.make }}</strong> {{ hm.model }}</td>
+                        <td>{{ hm.model_year }}</td>
+                        <td><span class="badge badge-danger">{{ "{:,}".format(hm.mileage) }} km</span></td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="5" style="text-align: center; color: var(--text-secondary);">
+                            No vehicles exceed {{ "{:,}".format(min_mileage) }} km.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Query 4: Vehicle Count by Make -->
+    <div class="glass-card">
+        <div class="card-header">
+            <div class="card-title">
+                <i class="fa-solid fa-layer-group" style="color: var(--purple-bright);"></i>
+                <span>Vehicle Count by Make</span>
+            </div>
+        </div>
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Make</th>
+                        <th>Vehicles Count</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for mc in make_counts %}
+                    <tr>
+                        <td><strong>{{ mc.make }}</strong></td>
+                        <td><span class="badge badge-info">{{ mc.vehicles_count }} Vehicles</span></td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="2" style="text-align: center; color: var(--text-secondary);">No data available.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- ================= QUERY 3: MISSING MILEAGE READINGS ================= -->
+<div class="glass-card" style="margin-bottom: 22px;">
+    <div class="card-header">
+        <div class="card-title">
+            <i class="fa-solid fa-triangle-exclamation" style="color: var(--orange-bright);"></i>
+            <span>Vehicles with Missing Mileage Readings</span>
+        </div>
+        <span class="badge badge-warning">{{ missing_mileage|length }} Missing</span>
+    </div>
+    <div class="table-responsive">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Vehicle ID</th>
+                    <th>Plate No</th>
+                    <th>Make &amp; Model</th>
+                    <th>Owner Name</th>
+                    <th>Owner Phone</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for mm in missing_mileage %}
+                <tr>
+                    <td class="text-mono">{{ mm.vehicle_id }}</td>
+                    <td>{{ mm.plate_no }}</td>
+                    <td><strong>{{ mm.make }}</strong> {{ mm.model }}</td>
+                    <td>{{ mm.owner_name }}</td>
+                    <td>{{ mm.owner_phone }}</td>
+                    <td><span class="badge badge-warning">Mileage NULL</span></td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="6" style="text-align: center; color: var(--text-secondary);">
+                        All vehicles have recorded mileage readings.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- ================= DML FORMS: REGISTER & UPDATE VEHICLE ================= -->
+<div class="dashboard-middle-grid" style="grid-template-columns: 1fr 1fr;">
+    <!-- Register New Vehicle -->
+    <div class="glass-card">
+        <div class="card-header">
+            <div class="card-title">
+                <i class="fa-solid fa-plus-circle" style="color: var(--emerald-bright);"></i>
+                <span>Register New Vehicle</span>
+            </div>
+        </div>
+        <form method="POST" action="{{ url_for('vehicles.add') }}" class="form-grid">
+            <div class="form-group">
+                <label class="form-label" for="addVehicleId">Vehicle ID</label>
+                <input type="text" id="addVehicleId" name="vehicle_id" class="form-control" placeholder="e.g. V014" required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="addPlateNo">Plate Number</label>
+                <input type="text" id="addPlateNo" name="plate_no" class="form-control" placeholder="e.g. ABC-1234" required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="addMake">Make</label>
+                <input type="text" id="addMake" name="make" class="form-control" placeholder="e.g. Toyota" required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="addModel">Model</label>
+                <input type="text" id="addModel" name="model" class="form-control" placeholder="e.g. Corolla" required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="addYear">Model Year</label>
+                <input type="number" id="addYear" name="model_year" class="form-control" placeholder="e.g. 2022" min="1980" max="2030" required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="addMileage">Mileage (km - Optional)</label>
+                <input type="number" id="addMileage" name="mileage" class="form-control" placeholder="Leave blank if unknown" min="0">
+            </div>
+
+            <div class="form-group full-width">
+                <label class="form-label" for="addOwner">Owner (Customer)</label>
+                <select id="addOwner" name="cust_id" class="form-select" required>
+                    <option value="">-- Select Customer --</option>
+                    {% for c in customers %}
+                    <option value="{{ c.cust_id }}">{{ c.cust_id }} - {{ c.name }} ({{ c.phone }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="form-group full-width">
+                <button type="submit" class="btn btn-primary btn-glow">
+                    <i class="fa-solid fa-plus"></i> Register Vehicle
+                </button>
+            </div>
+        </form>
+    </div>
+
+    <!-- Update Vehicle Details / Mileage -->
+    <div class="glass-card" id="editVehicleCard">
+        <div class="card-header">
+            <div class="card-title">
+                <i class="fa-solid fa-pen-to-square" style="color: var(--blue-bright);"></i>
+                <span>Update Vehicle / Mileage</span>
+            </div>
+        </div>
+        <form method="POST" action="{{ url_for('vehicles.edit') }}" class="form-grid">
+            <div class="form-group">
+                <label class="form-label" for="editVehicleId">Select Vehicle</label>
+                <select id="editVehicleId" name="vehicle_id" class="form-select" required>
+                    <option value="">-- Choose Vehicle --</option>
+                    {% for v in vehicles %}
+                    <option value="{{ v.vehicle_id }}">{{ v.vehicle_id }} - {{ v.plate_no }} ({{ v.make }} {{ v.model }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="editPlateNo">Plate Number</label>
+                <input type="text" id="editPlateNo" name="plate_no" class="form-control" required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="editMake">Make</label>
+                <input type="text" id="editMake" name="make" class="form-control" required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="editModel">Model</label>
+                <input type="text" id="editModel" name="model" class="form-control" required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="editYear">Model Year</label>
+                <input type="number" id="editYear" name="model_year" class="form-control" min="1980" max="2030" required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="editMileage">Mileage (km - Optional)</label>
+                <input type="number" id="editMileage" name="mileage" class="form-control" placeholder="Leave blank for NULL" min="0">
+            </div>
+
+            <div class="form-group full-width">
+                <label class="form-label" for="editOwner">Owner (Customer)</label>
+                <select id="editOwner" name="cust_id" class="form-select" required>
+                    <option value="">-- Select Customer --</option>
+                    {% for c in customers %}
+                    <option value="{{ c.cust_id }}">{{ c.cust_id }} - {{ c.name }} ({{ c.phone }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="form-group full-width">
+                <button type="submit" class="btn btn-primary">
+                    <i class="fa-solid fa-floppy-disk"></i> Save Changes
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+function fillEditVehicle(id, plate, make, model, year, mileage, custId) {
+    document.getElementById('editVehicleId').value = id;
+    document.getElementById('editPlateNo').value = plate;
+    document.getElementById('editMake').value = make;
+    document.getElementById('editModel').value = model;
+    document.getElementById('editYear').value = year;
+    document.getElementById('editMileage').value = mileage;
+    document.getElementById('editOwner').value = custId;
+    document.getElementById('editVehicleCard').scrollIntoView({ behavior: 'smooth' });
+}
+</script>
+{% endblock %}

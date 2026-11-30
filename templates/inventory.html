@@ -1,0 +1,322 @@
+{% extends "base.html" %}
+
+{% block title %}Inventory{% endblock %}
+{% block page_title %}Spare Parts Inventory{% endblock %}
+{% block page_subtitle %}Search catalog, monitor stock alerts, analyze usage &amp; restock deliveries{% endblock %}
+
+{% block content %}
+<!-- ================= 1. KPI SUMMARY ROW ================= -->
+<section class="kpi-grid">
+    <div class="kpi-card kpi-emerald">
+        <div class="kpi-icon"><i class="fa-solid fa-sack-dollar"></i></div>
+        <div class="kpi-body">
+            <div class="kpi-label">Parts Sales Revenue</div>
+            <div class="kpi-value">EGP {{ "{:,.2f}".format(total_parts_revenue | float) }}</div>
+            <div class="kpi-meta"><span>Total spare parts billed</span></div>
+        </div>
+    </div>
+
+    <div class="kpi-card kpi-orange">
+        <div class="kpi-icon"><i class="fa-solid fa-triangle-exclamation"></i></div>
+        <div class="kpi-body">
+            <div class="kpi-label">Low Stock Items</div>
+            <div class="kpi-value">{{ low_stock_only_count }}</div>
+            <div class="kpi-meta"><span>At or below reorder level</span></div>
+        </div>
+    </div>
+
+    <div class="kpi-card kpi-purple">
+        <div class="kpi-icon"><i class="fa-solid fa-box-open"></i></div>
+        <div class="kpi-body">
+            <div class="kpi-label">Out of Stock</div>
+            <div class="kpi-value">{{ out_of_stock_count }}</div>
+            <div class="kpi-meta"><span>Zero quantity remaining</span></div>
+        </div>
+    </div>
+
+    <div class="kpi-card kpi-blue">
+        <div class="kpi-icon"><i class="fa-solid fa-cubes"></i></div>
+        <div class="kpi-body">
+            <div class="kpi-label">Unused Parts</div>
+            <div class="kpi-value">{{ unused_parts | length }}</div>
+            <div class="kpi-meta"><span>Detected via EXCEPT</span></div>
+        </div>
+    </div>
+</section>
+
+<!-- ================= 2. CATALOG SEARCH, PRICE RANGE & QUICK RESTOCK (Query 1 & 5) ================= -->
+<section class="glass-card" style="margin-bottom: 22px;">
+    <div class="card-header" style="flex-wrap: wrap;">
+        <div class="card-title">
+            <i class="fa-solid fa-boxes-stacked" style="color: var(--emerald-bright);"></i>
+            <span>Spare Parts Catalog</span>
+        </div>
+
+        <form method="GET" action="{{ url_for('inventory.index') }}" style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+            <input
+                type="text"
+                name="q"
+                value="{{ search_name }}"
+                class="form-control"
+                placeholder="Search part name (e.g. oil, filter)..."
+                style="width: 220px; padding: 7px 10px; font-size: 0.84rem;"
+            >
+            <input
+                type="number"
+                step="0.01"
+                min="0"
+                name="min_price"
+                value="{{ min_price_raw }}"
+                class="form-control"
+                placeholder="Min EGP"
+                style="width: 105px; padding: 7px 10px; font-size: 0.84rem;"
+            >
+            <input
+                type="number"
+                step="0.01"
+                min="0"
+                name="max_price"
+                value="{{ max_price_raw }}"
+                class="form-control"
+                placeholder="Max EGP"
+                style="width: 105px; padding: 7px 10px; font-size: 0.84rem;"
+            >
+            <button type="submit" class="btn btn-primary btn-sm">
+                <i class="fa-solid fa-magnifying-glass"></i> Filter
+            </button>
+            <a href="{{ url_for('inventory.index', preset='oil_filter') }}"
+               class="btn btn-outline btn-sm {% if preset == 'oil_filter' %}btn-primary{% endif %}">
+                Oil &amp; Filter (200–1000)
+            </a>
+            {% if search_name or min_price_raw or max_price_raw or preset %}
+            <a href="{{ url_for('inventory.index') }}" class="btn btn-outline btn-sm">Reset</a>
+            {% endif %}
+        </form>
+    </div>
+
+    <div class="table-responsive">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Part ID</th>
+                    <th>Part Name</th>
+                    <th>Category</th>
+                    <th>Unit Price (EGP)</th>
+                    <th>Stock Qty</th>
+                    <th>Status</th>
+                    <th>Quick Restock (+Qty)</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% if parts %}
+                    {% for p in parts %}
+                    <tr>
+                        <td class="text-mono">{{ p.part_id }}</td>
+                        <td style="font-weight: 600;">{{ p.part_name }}</td>
+                        <td><span class="badge badge-info">{{ p.category }}</span></td>
+                        <td>EGP {{ "{:,.2f}".format(p.unit_price | float) }}</td>
+                        <td>
+                            <strong>{{ p.stock_qty }}</strong>
+                            <span style="font-size: 0.76rem; color: var(--text-secondary);">/ min {{ p.reorder_level }}</span>
+                        </td>
+                        <td>
+                            {% if p.stock_qty == 0 %}
+                            <span class="badge badge-urgent">Out of Stock</span>
+                            {% elif p.stock_qty <= p.reorder_level %}
+                            <span class="badge badge-warning">Low Stock</span>
+                            {% else %}
+                            <span class="badge badge-success">In Stock</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <form method="POST" action="{{ url_for('inventory.restock') }}" style="display: flex; gap: 6px; align-items: center;">
+                                <input type="hidden" name="part_id" value="{{ p.part_id }}">
+                                <input
+                                    type="number"
+                                    name="add_qty"
+                                    min="1"
+                                    value="10"
+                                    class="form-control"
+                                    style="width: 72px; padding: 5px 8px; font-size: 0.8rem;"
+                                    required
+                                >
+                                <button type="submit" class="btn btn-primary btn-sm" title="Add Stock">
+                                    <i class="fa-solid fa-plus"></i> Restock
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                {% else %}
+                    <tr>
+                        <td colspan="7" style="text-align: center; color: var(--text-secondary); padding: 24px;">
+                            No spare parts matched your search or price range.
+                        </td>
+                    </tr>
+                {% endif %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<!-- ================= 3. CRITICAL STOCK ALERTS (Query 2) & UNUSED PARTS (Query 4) ================= -->
+<section class="dashboard-middle-grid">
+    <!-- Left: Critical Inventory Alert Report (UNION) -->
+    <div class="glass-card" id="critical-alerts">
+        <div class="card-header">
+            <div class="card-title">
+                <i class="fa-solid fa-bell" style="color: var(--red-bright);"></i>
+                <span>Critical Inventory Alert Report</span>
+            </div>
+            <span class="badge badge-danger">UNION</span>
+        </div>
+
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Part ID</th>
+                        <th>Part Name</th>
+                        <th>Stock Qty</th>
+                        <th>Reorder Level</th>
+                        <th>Alert Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% if critical_alerts %}
+                        {% for a in critical_alerts %}
+                        <tr>
+                            <td class="text-mono">{{ a.part_id }}</td>
+                            <td style="font-weight: 600;">{{ a.part_name }}</td>
+                            <td style="font-weight: 700; color: var(--orange-bright);">{{ a.stock_qty }}</td>
+                            <td>{{ a.reorder_level }}</td>
+                            <td>
+                                {% if a.stock_status == 'Out of Stock' %}
+                                <span class="badge badge-urgent">Out of Stock</span>
+                                {% else %}
+                                <span class="badge badge-warning">Low Stock</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    {% else %}
+                        <tr>
+                            <td colspan="5" style="text-align: center; color: var(--text-secondary); padding: 20px;">
+                                <i class="fa-solid fa-circle-check" style="color: var(--emerald-bright); margin-right: 6px;"></i>
+                                All spare parts are safely stocked!
+                            </td>
+                        </tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Right: Unused Spare Parts (EXCEPT) + Dedicated Restock Form (Query 5) -->
+    <div style="display: flex; flex-direction: column; gap: 20px;">
+        <div class="glass-card">
+            <div class="card-header">
+                <div class="card-title">
+                    <i class="fa-solid fa-box-archive" style="color: var(--blue-bright);"></i>
+                    <span>Unused Spare Parts</span>
+                </div>
+                <span class="badge badge-info">EXCEPT</span>
+            </div>
+
+            {% if unused_parts %}
+                <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+                    {% for up in unused_parts %}
+                    <span class="badge badge-pending text-mono" style="padding: 6px 12px;">
+                        {{ up.part_id }}
+                    </span>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p style="color: var(--text-secondary); font-size: 0.86rem;">
+                    Every spare part in inventory has been used in at least one service order.
+                </p>
+            {% endif %}
+        </div>
+
+        <!-- Dedicated Supplier Delivery Restock Form -->
+        <div class="glass-card" id="restock-form">
+            <div class="card-header">
+                <div class="card-title">
+                    <i class="fa-solid fa-truck-ramp-box" style="color: var(--emerald-bright);"></i>
+                    <span>Supplier Delivery Restock</span>
+                </div>
+                <span class="badge badge-success">+Qty Cumulative</span>
+            </div>
+
+            <form method="POST" action="{{ url_for('inventory.restock') }}" style="display: flex; flex-direction: column; gap: 14px;">
+                <div class="form-group">
+                    <label class="form-label" for="restock_part_id">Spare Part *</label>
+                    <select id="restock_part_id" name="part_id" class="form-select" required>
+                        <option value="">-- Select Spare Part --</option>
+                        {% for item in parts_dropdown %}
+                        <option value="{{ item.part_id }}" {% if restock_part == item.part_id %}selected{% endif %}>
+                            {{ item.part_id }} — {{ item.part_name }} (Qty: {{ item.stock_qty }} / Min: {{ item.reorder_level }})
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="restock_qty">Quantity Received *</label>
+                    <input type="number" id="restock_qty" name="add_qty" min="1" value="15" class="form-control" required>
+                </div>
+
+                <button type="submit" class="btn btn-primary btn-glow" style="width: 100%;">
+                    <i class="fa-solid fa-boxes-packing"></i> Confirm Restock Delivery
+                </button>
+            </form>
+        </div>
+    </div>
+</section>
+
+<!-- ================= 4. SPARE PARTS USAGE & REVENUE ANALYSIS (Query 3) ================= -->
+<section class="glass-card">
+    <div class="card-header">
+        <div class="card-title">
+            <i class="fa-solid fa-chart-line" style="color: var(--emerald-bright);"></i>
+            <span>Spare Parts Usage &amp; Revenue Analysis</span>
+        </div>
+        <span class="badge badge-info">LEFT JOIN + COALESCE</span>
+    </div>
+
+    <div class="table-responsive">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Part ID</th>
+                    <th>Part Name</th>
+                    <th>Category</th>
+                    <th>Total Sold Qty</th>
+                    <th>Total Revenue (EGP)</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% if usage_revenue %}
+                    {% for row in usage_revenue %}
+                    <tr>
+                        <td class="text-mono">{{ row.part_id }}</td>
+                        <td style="font-weight: 600;">{{ row.part_name }}</td>
+                        <td><span class="badge badge-info">{{ row.category }}</span></td>
+                        <td>{{ row.total_sold_qty }}</td>
+                        <td style="font-weight: 700; color: var(--emerald-bright);">
+                            EGP {{ "{:,.2f}".format(row.total_part_revenue | float) }}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                {% else %}
+                    <tr>
+                        <td colspan="5" style="text-align: center; color: var(--text-secondary); padding: 20px;">
+                            No usage data available.
+                        </td>
+                    </tr>
+                {% endif %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

@@ -1,0 +1,323 @@
+{% extends "base.html" %}
+
+{% block title %}Payments{% endblock %}
+{% block page_title %}Payments &amp; Billing{% endblock %}
+{% block page_subtitle %}Track transactions, payment methods, unpaid orders &amp; confirmations{% endblock %}
+
+{% block content %}
+<!-- ================= 1. KPI SUMMARY ROW ================= -->
+<section class="kpi-grid">
+    <div class="kpi-card kpi-emerald">
+        <div class="kpi-icon"><i class="fa-solid fa-money-bill-wave"></i></div>
+        <div class="kpi-body">
+            <div class="kpi-label">Collected (Filtered)</div>
+            <div class="kpi-value">EGP {{ "{:,.2f}".format(total_paid_shown | float) }}</div>
+            <div class="kpi-meta"><span>Paid transactions</span></div>
+        </div>
+    </div>
+
+    <div class="kpi-card kpi-orange">
+        <div class="kpi-icon"><i class="fa-solid fa-clock"></i></div>
+        <div class="kpi-body">
+            <div class="kpi-label">Pending Payments</div>
+            <div class="kpi-value">{{ pending_count }}</div>
+            <div class="kpi-meta"><span>Awaiting confirmation</span></div>
+        </div>
+    </div>
+
+    <div class="kpi-card kpi-blue">
+        <div class="kpi-icon"><i class="fa-solid fa-file-circle-exclamation"></i></div>
+        <div class="kpi-body">
+            <div class="kpi-label">Unpaid Active Orders</div>
+            <div class="kpi-value">{{ unpaid_orders | length }}</div>
+            <div class="kpi-meta"><span>Detected via EXCEPT</span></div>
+        </div>
+    </div>
+
+    <div class="kpi-card kpi-purple">
+        <div class="kpi-icon"><i class="fa-solid fa-shuffle"></i></div>
+        <div class="kpi-body">
+            <div class="kpi-label">Dual-Method Orders</div>
+            <div class="kpi-value">{{ dual_paid_orders | length }}</div>
+            <div class="kpi-meta"><span>Cash + Instapay (INTERSECT)</span></div>
+        </div>
+    </div>
+</section>
+
+<!-- ================= 2. TRANSACTIONS TABLE & DATE RANGE FILTER (Query 1 & 5) ================= -->
+<section class="glass-card" style="margin-bottom: 22px;">
+    <div class="card-header" style="flex-wrap: wrap;">
+        <div class="card-title">
+            <i class="fa-solid fa-credit-card" style="color: var(--emerald-bright);"></i>
+            <span>Payment Transactions</span>
+        </div>
+
+        <form method="GET" action="{{ url_for('payments.index') }}" style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+            <input type="hidden" name="min_collected" value="{{ min_collected | int }}">
+            <input
+                type="date"
+                name="start_date"
+                value="{{ start_date }}"
+                class="form-control"
+                title="From Date"
+                style="width: 150px; padding: 7px 10px; font-size: 0.82rem;"
+            >
+            <span style="color: var(--text-secondary); font-size: 0.82rem;">to</span>
+            <input
+                type="date"
+                name="end_date"
+                value="{{ end_date }}"
+                class="form-control"
+                title="To Date"
+                style="width: 150px; padding: 7px 10px; font-size: 0.82rem;"
+            >
+            <select name="status" class="form-select" style="width: 130px; padding: 7px 10px; font-size: 0.82rem;">
+                <option value="">All Statuses</option>
+                <option value="Paid" {% if status_filter == 'Paid' %}selected{% endif %}>Paid</option>
+                <option value="Pending" {% if status_filter == 'Pending' %}selected{% endif %}>Pending</option>
+                <option value="Refunded" {% if status_filter == 'Refunded' %}selected{% endif %}>Refunded</option>
+            </select>
+            <button type="submit" class="btn btn-primary btn-sm">
+                <i class="fa-solid fa-filter"></i> Filter
+            </button>
+            <a href="{{ url_for('payments.index', start_date='2026-11-20', end_date='2026-11-25', status='Paid') }}"
+               class="btn btn-outline btn-sm">
+                Paid (Nov 20–25)
+            </a>
+            {% if start_date or end_date or status_filter %}
+            <a href="{{ url_for('payments.index') }}" class="btn btn-outline btn-sm">Reset</a>
+            {% endif %}
+        </form>
+    </div>
+
+    <div class="table-responsive">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Payment ID</th>
+                    <th>Order ID</th>
+                    <th>Customer</th>
+                    <th>Date</th>
+                    <th>Method</th>
+                    <th>Amount (EGP)</th>
+                    <th>Status</th>
+                    <th>Quick Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% if payments %}
+                    {% for p in payments %}
+                    <tr>
+                        <td class="text-mono">{{ p.payment_id }}</td>
+                        <td class="text-mono">{{ p.order_id }}</td>
+                        <td style="font-weight: 500;">{{ p.customer_name }}</td>
+                        <td>{{ p.payment_date }}</td>
+                        <td><span class="badge badge-info">{{ p.payment_method }}</span></td>
+                        <td style="font-weight: 700; color: var(--emerald-bright);">
+                            EGP {{ "{:,.2f}".format(p.amount | float) }}
+                        </td>
+                        <td>
+                            {% set st_slug = p.payment_status | lower | replace(' ', '-') %}
+                            <span class="badge badge-{{ st_slug }}">{{ p.payment_status }}</span>
+                        </td>
+                        <td>
+                            {% if p.payment_status == 'Pending' %}
+                            <form method="POST" action="{{ url_for('payments.confirm_payment', payment_id=p.payment_id) }}">
+                                <button type="submit" class="btn btn-primary btn-sm">
+                                    <i class="fa-solid fa-check-double"></i> Confirm Paid
+                                </button>
+                            </form>
+                            {% else %}
+                            <span style="font-size: 0.78rem; color: var(--text-muted);">—</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                {% else %}
+                    <tr>
+                        <td colspan="8" style="text-align: center; color: var(--text-secondary); padding: 24px;">
+                            No payments matched your filter criteria.
+                        </td>
+                    </tr>
+                {% endif %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<!-- ================= 3. PAYMENT METHOD ANALYSIS (Query 2) & SET OPERATIONS (Query 3 & 4) ================= -->
+<section class="dashboard-middle-grid">
+    <!-- Left: Revenue by Payment Method (GROUP BY + HAVING) -->
+    <div class="glass-card">
+        <div class="card-header" style="flex-wrap: wrap;">
+            <div class="card-title">
+                <i class="fa-solid fa-chart-pie" style="color: var(--blue-bright);"></i>
+                <span>Revenue by Payment Method</span>
+            </div>
+            <form method="GET" action="{{ url_for('payments.index') }}" style="display: flex; gap: 8px; align-items: center;">
+                <input type="hidden" name="start_date" value="{{ start_date }}">
+                <input type="hidden" name="end_date" value="{{ end_date }}">
+                <input type="hidden" name="status" value="{{ status_filter }}">
+                <label class="form-label" style="margin: 0; font-size: 0.78rem;">Min EGP:</label>
+                <input
+                    type="number"
+                    step="500"
+                    name="min_collected"
+                    value="{{ min_collected | int }}"
+                    class="form-control"
+                    style="width: 105px; padding: 6px 10px; font-size: 0.82rem;"
+                >
+                <button type="submit" class="btn btn-outline btn-sm">Apply</button>
+            </form>
+        </div>
+
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Payment Method</th>
+                        <th>Transactions</th>
+                        <th>Total Collected</th>
+                        <th>Avg Amount</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% if method_stats %}
+                        {% for m in method_stats %}
+                        <tr>
+                            <td style="font-weight: 600;">{{ m.payment_method }}</td>
+                            <td><span class="badge badge-info">{{ m.total_transactions }}</span></td>
+                            <td style="font-weight: 700; color: var(--emerald-bright);">
+                                EGP {{ "{:,.2f}".format(m.total_collected | float) }}
+                            </td>
+                            <td>EGP {{ "{:,.2f}".format(m.avg_transaction_amount | float) }}</td>
+                        </tr>
+                        {% endfor %}
+                    {% else %}
+                        <tr>
+                            <td colspan="4" style="text-align: center; color: var(--text-secondary); padding: 20px;">
+                                No payment methods exceeded EGP {{ "{:,.0f}".format(min_collected | float) }}.
+                            </td>
+                        </tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Right: Unpaid Active Orders (EXCEPT) + Dual-Method Orders (INTERSECT) -->
+    <div style="display: flex; flex-direction: column; gap: 20px;">
+        <!-- Unpaid Active Orders -->
+        <div class="glass-card">
+            <div class="card-header">
+                <div class="card-title">
+                    <i class="fa-solid fa-triangle-exclamation" style="color: var(--orange-bright);"></i>
+                    <span>Unpaid Active Orders</span>
+                </div>
+                <span class="badge badge-warning">EXCEPT</span>
+            </div>
+
+            {% if unpaid_orders %}
+                <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+                    {% for u in unpaid_orders %}
+                    <span class="badge badge-pending text-mono" style="padding: 6px 12px;">
+                        {{ u.order_id }}
+                    </span>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p style="color: var(--text-secondary); font-size: 0.86rem;">
+                    All active service orders have at least one payment recorded.
+                </p>
+            {% endif %}
+        </div>
+
+        <!-- Paid via Both Cash & Instapay -->
+        <div class="glass-card">
+            <div class="card-header">
+                <div class="card-title">
+                    <i class="fa-solid fa-code-merge" style="color: var(--purple-bright);"></i>
+                    <span>Paid via Cash &amp; Instapay</span>
+                </div>
+                <span class="badge badge-info">INTERSECT</span>
+            </div>
+
+            {% if dual_paid_orders %}
+                <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+                    {% for d in dual_paid_orders %}
+                    <span class="badge badge-success text-mono" style="padding: 6px 12px;">
+                        {{ d.order_id }}
+                    </span>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p style="color: var(--text-secondary); font-size: 0.86rem;">
+                    No service orders were paid using both Cash and Instapay.
+                </p>
+            {% endif %}
+        </div>
+    </div>
+</section>
+
+<!-- ================= 4. RECORD NEW PAYMENT FORM (Query 5) ================= -->
+<section class="glass-card" id="new-payment-form">
+    <div class="card-header">
+        <div class="card-title">
+            <i class="fa-solid fa-plus-circle" style="color: var(--emerald-bright);"></i>
+            <span>Record New Payment</span>
+        </div>
+        <span class="badge badge-success">INSERT</span>
+    </div>
+
+    <form method="POST" action="{{ url_for('payments.add_payment') }}" class="form-grid">
+        <div class="form-group">
+            <label class="form-label" for="payment_id">Payment ID *</label>
+            <input type="text" id="payment_id" name="payment_id" class="form-control" placeholder="e.g. PAY-012" required>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" for="order_id">Service Order *</label>
+            <select id="order_id" name="order_id" class="form-select" required>
+                <option value="">-- Select Service Order --</option>
+                {% for o in orders_dropdown %}
+                <option value="{{ o.order_id }}">{{ o.order_id }} — {{ o.customer_name }} ({{ o.status }})</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" for="payment_date">Payment Date *</label>
+            <input type="date" id="payment_date" name="payment_date" class="form-control" value="{{ today_date }}" required>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" for="amount">Amount (EGP) *</label>
+            <input type="number" step="0.01" min="0.01" id="amount" name="amount" class="form-control" placeholder="e.g. 2400.00" required>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" for="payment_method">Payment Method *</label>
+            <select id="payment_method" name="payment_method" class="form-select" required>
+                <option value="Cash">Cash</option>
+                <option value="Card">Card</option>
+                <option value="Instapay">Instapay</option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" for="payment_status">Payment Status *</label>
+            <select id="payment_status" name="payment_status" class="form-select" required>
+                <option value="Paid" selected>Paid</option>
+                <option value="Pending">Pending</option>
+                <option value="Refunded">Refunded</option>
+            </select>
+        </div>
+
+        <div class="form-group full-width" style="flex-direction: row; justify-content: flex-end;">
+            <button type="submit" class="btn btn-primary btn-glow">
+                <i class="fa-solid fa-floppy-disk"></i> Record Payment
+            </button>
+        </div>
+    </form>
+</section>
+{% endblock %}

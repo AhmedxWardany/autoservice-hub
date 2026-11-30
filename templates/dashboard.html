@@ -1,0 +1,276 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard Overview{% endblock %}
+{% block page_title %}Dashboard Overview{% endblock %}
+{% block page_subtitle %}Welcome back, Ahmed! 👋{% endblock %}
+
+{% block content %}
+<!-- ================= 1. KPI CARDS ROW ================= -->
+<section class="kpi-grid">
+    <!-- Total Revenue (Emerald) -->
+    <div class="kpi-card kpi-emerald">
+        <div class="kpi-icon">
+            <i class="fa-solid fa-sack-dollar"></i>
+        </div>
+        <div class="kpi-body">
+            <div class="kpi-label">Total Revenue</div>
+            <div class="kpi-value">EGP {{ "{:,.2f}".format(total_revenue) }}</div>
+            <div class="kpi-meta">
+                <span class="kpi-pill">{{ paid_transactions }} Paid</span>
+                <span>collected total</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Active Orders (Blue) -->
+    <div class="kpi-card kpi-blue">
+        <div class="kpi-icon">
+            <i class="fa-solid fa-clipboard-list"></i>
+        </div>
+        <div class="kpi-body">
+            <div class="kpi-label">Active Orders</div>
+            <div class="kpi-value">{{ active_orders }}</div>
+            <div class="kpi-meta">
+                <span class="kpi-pill">{{ in_progress_orders }} in progress</span>
+                <span>open orders</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Low Stock Parts (Orange) -->
+    <div class="kpi-card kpi-orange">
+        <div class="kpi-icon">
+            <i class="fa-solid fa-box-open"></i>
+        </div>
+        <div class="kpi-body">
+            <div class="kpi-label">Low Stock Parts</div>
+            <div class="kpi-value">{{ low_stock_count }}</div>
+            <div class="kpi-meta">
+                {% if low_stock_count > 0 %}
+                <span class="kpi-pill"><i class="fa-solid fa-triangle-exclamation"></i> Action required</span>
+                {% else %}
+                <span class="kpi-pill" style="background: rgba(16,185,129,0.2); color: #34d399;">All stocked</span>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Scheduled Appointments (Purple) -->
+    <div class="kpi-card kpi-purple">
+        <div class="kpi-icon">
+            <i class="fa-solid fa-calendar-days"></i>
+        </div>
+        <div class="kpi-body">
+            <div class="kpi-label">Scheduled Appointments</div>
+            <div class="kpi-value">{{ scheduled_appointments }}</div>
+            <div class="kpi-meta">
+                <span>Upcoming bookings</span>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ================= 2. CHART & LOW STOCK ALERTS ================= -->
+<section class="dashboard-middle-grid">
+    <!-- Left: Service Orders by Status Chart -->
+    <div class="glass-card">
+        <div class="card-header">
+            <div class="card-title">
+                <i class="fa-solid fa-chart-simple" style="color: var(--emerald-bright);"></i>
+                <span>Service Orders by Status</span>
+            </div>
+            <span class="badge badge-info">All Time</span>
+        </div>
+        <div class="chart-container">
+            <canvas id="ordersStatusChart"></canvas>
+        </div>
+    </div>
+
+    <!-- Right: Low Stock Alerts Widget -->
+    <div class="glass-card" id="low-stock-alerts">
+        <div class="card-header">
+            <div class="card-title">
+                <i class="fa-solid fa-triangle-exclamation" style="color: var(--red-bright);"></i>
+                <span>Low Stock Alerts</span>
+            </div>
+            <a href="{{ url_for('inventory.index') }}#critical-alerts" class="card-link">View All &rarr;</a>
+        </div>
+
+        <div class="alert-list">
+            {% if low_stock_parts %}
+                {% for part in low_stock_parts[:4] %}
+                <div class="alert-item">
+                    <div class="alert-item-left">
+                        <div class="alert-part-icon">
+                            <i class="fa-solid fa-gears"></i>
+                        </div>
+                        <div style="min-width: 0;">
+                            <div class="alert-part-name" title="{{ part.part_name }}">{{ part.part_name }}</div>
+                            <div class="alert-part-qty">
+                                Qty: <strong style="color: var(--orange-bright);">{{ part.stock_qty }}</strong>
+                                / Min: {{ part.reorder_level }}
+                            </div>
+                        </div>
+                    </div>
+                    <div class="alert-actions">
+                        <span class="badge badge-urgent">Urgent</span>
+                        <a href="{{ url_for('inventory.index', restock_part=part.part_id) }}#restock-form" class="btn btn-reorder">Reorder</a>
+                    </div>
+                </div>
+                {% endfor %}
+            {% else %}
+                <p style="color: var(--text-secondary); font-size: 0.9rem; text-align: center; padding: 30px 0;">
+                    <i class="fa-solid fa-circle-check" style="color: var(--emerald-bright); margin-right: 6px;"></i>
+                    All spare parts are above reorder levels.
+                </p>
+            {% endif %}
+        </div>
+    </div>
+</section>
+
+<!-- ================= 3. RECENT SERVICE ORDERS TABLE ================= -->
+<section class="glass-card">
+    <div class="card-header">
+        <div class="card-title">
+            <i class="fa-solid fa-list-check" style="color: var(--blue-bright);"></i>
+            <span>Recent Service Orders</span>
+        </div>
+        <a href="{{ url_for('service_orders.index') }}" class="card-link">View All &rarr;</a>
+    </div>
+
+    <div class="table-responsive">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Order ID</th>
+                    <th>Customer</th>
+                    <th>Service Type</th>
+                    <th>Branch</th>
+                    <th>Date</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% if recent_orders %}
+                    {% for order in recent_orders %}
+                    <tr>
+                        <td class="text-mono">{{ order.order_id }}</td>
+                        <td>{{ order.customer_name }}</td>
+                        <td>{{ order.service_name }}</td>
+                        <td>{{ order.branch_name }}</td>
+                        <td>{{ order.order_date }}</td>
+                        <td>
+                            {% set status_slug = order.status | lower | replace(' ', '-') %}
+                            <span class="badge badge-{{ status_slug }}">{{ order.status }}</span>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                {% else %}
+                    <tr>
+                        <td colspan="6" style="text-align: center; color: var(--text-secondary); padding: 24px;">
+                            No service orders found.
+                        </td>
+                    </tr>
+                {% endif %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}
+
+{% block extra_scripts %}
+<!-- Chart.js & DataLabels Plugin -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
+
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    const canvas = document.getElementById("ordersStatusChart");
+    if (!canvas) return;
+
+    const ctx = canvas.getContext("2d");
+    const labels = {{ chart_labels | tojson }};
+    const values = {{ chart_values | tojson }};
+
+    // Neon Vertical Gradients matching the Design System
+    const makeGradient = (topColor, bottomColor) => {
+        const g = ctx.createLinearGradient(0, 0, 0, 260);
+        g.addColorStop(0, topColor);
+        g.addColorStop(1, bottomColor);
+        return g;
+    };
+
+    const barColors = [
+        makeGradient("#34d399", "#059669"), // Completed (Emerald)
+        makeGradient("#60a5fa", "#2563eb"), // In Progress (Blue)
+        makeGradient("#fbbf24", "#d97706"), // Pending (Yellow/Amber)
+        makeGradient("#f87171", "#dc2626"), // Cancelled (Red)
+    ];
+
+    Chart.register(ChartDataLabels);
+
+    new Chart(ctx, {
+        type: "bar",
+        data: {
+            labels: labels,
+            datasets: [{
+                label: "Orders",
+                data: values,
+                backgroundColor: barColors,
+                borderRadius: { topLeft: 8, topRight: 8 },
+                borderSkipped: false,
+                barPercentage: 0.55,
+                categoryPercentage: 0.75,
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            layout: {
+                padding: { top: 24 }
+            },
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    backgroundColor: "rgba(15, 23, 42, 0.95)",
+                    borderColor: "rgba(45, 212, 191, 0.4)",
+                    borderWidth: 1,
+                    padding: 10,
+                    titleColor: "#f8fafc",
+                    bodyColor: "#cbd5e1",
+                },
+                datalabels: {
+                    anchor: "end",
+                    align: "top",
+                    offset: 4,
+                    color: "#f8fafc",
+                    font: { weight: "700", size: 13 }
+                }
+            },
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    ticks: {
+                        stepSize: 1,
+                        precision: 0,
+                        color: "#94a3b8",
+                        font: { size: 12 }
+                    },
+                    grid: {
+                        color: "rgba(148, 163, 184, 0.1)",
+                        drawBorder: false
+                    }
+                },
+                x: {
+                    ticks: {
+                        color: "#cbd5e1",
+                        font: { size: 12, weight: "500" }
+                    },
+                    grid: { display: false }
+                }
+            }
+        }
+    });
+});
+</script>
+{% endblock %}

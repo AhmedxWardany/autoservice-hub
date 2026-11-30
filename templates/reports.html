@@ -1,0 +1,486 @@
+{% extends "base.html" %}
+
+{% block title %}Reports & Analytics{% endblock %}
+{% block page_title %}Reports & Analytics{% endblock %}
+{% block page_subtitle %}Executive branch scorecard, mechanic productivity, VIP insights & database cleanup{% endblock %}
+
+{% block extra_head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+    .reports-charts-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 20px;
+        margin-bottom: 22px;
+    }
+    .report-section {
+        margin-bottom: 22px;
+    }
+    .filter-pills {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+    .empty-state {
+        text-align: center;
+        padding: 28px 16px;
+        color: var(--text-secondary);
+        font-size: 0.9rem;
+    }
+    .empty-state i {
+        font-size: 1.6rem;
+        margin-bottom: 8px;
+        display: block;
+    }
+    @media (max-width: 1100px) {
+        .reports-charts-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<!-- ================= TOP KPI SUMMARY ================= -->
+<section class="kpi-grid">
+    <div class="kpi-card kpi-emerald">
+        <div class="kpi-icon"><i class="fa-solid fa-sack-dollar"></i></div>
+        <div class="kpi-body">
+            <div class="kpi-label">Total Paid Revenue</div>
+            <div class="kpi-value">${{ "{:,.2f}".format(total_revenue | float) }}</div>
+            <div class="kpi-meta">
+                <span class="kpi-pill">{{ branch_scorecard | length }} Branches</span>
+                <span>Completed &amp; Paid</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="kpi-card kpi-blue">
+        <div class="kpi-icon"><i class="fa-solid fa-clipboard-check"></i></div>
+        <div class="kpi-body">
+            <div class="kpi-label">Completed Orders</div>
+            <div class="kpi-value">{{ total_completed_orders }}</div>
+            <div class="kpi-meta">
+                <span class="kpi-pill">{{ mechanic_productivity | length }} Mechanics</span>
+                <span>Active Workforce</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="kpi-card kpi-purple">
+        <div class="kpi-icon"><i class="fa-solid fa-crown"></i></div>
+        <div class="kpi-body">
+            <div class="kpi-label">VIP Customers</div>
+            <div class="kpi-value">{{ vip_customers | length }}</div>
+            <div class="kpi-meta">
+                <span>Threshold: &gt; ${{ "{:,.2f}".format(avg_paid_amount | float) }}</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="kpi-card kpi-orange">
+        <div class="kpi-icon"><i class="fa-solid fa-broom"></i></div>
+        <div class="kpi-body">
+            <div class="kpi-label">Cleanable Appointments</div>
+            <div class="kpi-value">{{ unlinked_cancelled | length }}</div>
+            <div class="kpi-meta">
+                <span class="kpi-pill">{{ active_count }} Active</span>
+                <span>{{ inactive_count }} Leads</span>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ================= VISUAL ANALYTICS (CHART.JS) ================= -->
+<section class="reports-charts-grid">
+    <div class="glass-card">
+        <div class="card-header">
+            <h2 class="card-title">
+                <i class="fa-solid fa-chart-column" style="color: var(--emerald-bright);"></i>
+                <span>Branch Paid Revenue Comparison</span>
+            </h2>
+            <span class="badge badge-success">Live SQL</span>
+        </div>
+        <div class="chart-container">
+            <canvas id="branchRevenueChart"></canvas>
+        </div>
+    </div>
+
+    <div class="glass-card">
+        <div class="card-header">
+            <h2 class="card-title">
+                <i class="fa-solid fa-stopwatch" style="color: var(--purple-bright);"></i>
+                <span>Mechanic Hours Worked</span>
+            </h2>
+            <span class="badge badge-info">Productivity</span>
+        </div>
+        <div class="chart-container">
+            <canvas id="mechanicHoursChart"></canvas>
+        </div>
+    </div>
+</section>
+
+<!-- ================= QUERY 1: EXECUTIVE BRANCH SCORECARD ================= -->
+<section class="glass-card report-section">
+    <div class="card-header">
+        <h2 class="card-title">
+            <i class="fa-solid fa-building-columns" style="color: var(--emerald-bright);"></i>
+            <span>Executive Branch Performance Scorecard</span>
+        </h2>
+        <span class="badge badge-info">Correlated Subquery</span>
+    </div>
+    <div class="table-responsive">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Branch ID</th>
+                    <th>Branch Name</th>
+                    <th>City</th>
+                    <th>Budget</th>
+                    <th>Mechanics</th>
+                    <th>Completed Orders</th>
+                    <th>Total Paid Revenue</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for b in branch_scorecard %}
+                <tr>
+                    <td class="text-mono">{{ b.branch_id }}</td>
+                    <td><strong>{{ b.branch_name }}</strong></td>
+                    <td>{{ b.city }}</td>
+                    <td>${{ "{:,.2f}".format(b.budget | float) }}</td>
+                    <td><span class="badge badge-info">{{ b.total_mechanics }}</span></td>
+                    <td>{{ b.completed_orders }}</td>
+                    <td>
+                        <strong style="color: var(--emerald-bright);">
+                            ${{ "{:,.2f}".format(b.total_paid_revenue | float) }}
+                        </strong>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="7" class="empty-state">No branch performance data available.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<!-- ================= QUERY 2: MECHANIC PRODUCTIVITY ================= -->
+<section class="glass-card report-section">
+    <div class="card-header">
+        <h2 class="card-title">
+            <i class="fa-solid fa-wrench" style="color: var(--blue-bright);"></i>
+            <span>Mechanic Productivity &amp; Supervision Hierarchy</span>
+        </h2>
+        <span class="badge badge-info">Self-Join</span>
+    </div>
+    <div class="table-responsive">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Mech ID</th>
+                    <th>Mechanic Name</th>
+                    <th>Specialty</th>
+                    <th>Supervisor</th>
+                    <th>Assigned Orders</th>
+                    <th>Total Hours Worked</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for m in mechanic_productivity %}
+                <tr>
+                    <td class="text-mono">{{ m.mech_id }}</td>
+                    <td><strong>{{ m.mechanic_name }}</strong></td>
+                    <td>{{ m.specialty }}</td>
+                    <td>
+                        {% if m.supervisor_name == 'Top Supervisor' %}
+                            <span class="badge badge-warning">Top Supervisor</span>
+                        {% else %}
+                            {{ m.supervisor_name }}
+                        {% endif %}
+                    </td>
+                    <td>{{ m.assigned_orders }}</td>
+                    <td>
+                        <strong style="color: var(--purple-bright);">
+                            {{ "{:.1f}".format(m.total_hours_worked | float) }} hrs
+                        </strong>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="6" class="empty-state">No mechanic productivity records found.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<!-- ================= QUERY 3: VIP CUSTOMERS ================= -->
+<section class="glass-card report-section">
+    <div class="card-header">
+        <h2 class="card-title">
+            <i class="fa-solid fa-crown" style="color: var(--orange-bright);"></i>
+            <span>High-Value (VIP) Customers</span>
+        </h2>
+        <span class="badge badge-warning">
+            Spent &gt; Avg (${{ "{:,.2f}".format(avg_paid_amount | float) }})
+        </span>
+    </div>
+    <div class="table-responsive">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Customer ID</th>
+                    <th>Customer Name</th>
+                    <th>Phone</th>
+                    <th>Preferred Branch</th>
+                    <th>Total Paid Spent</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for c in vip_customers %}
+                <tr>
+                    <td class="text-mono">{{ c.cust_id }}</td>
+                    <td><strong>{{ c.customer_name }}</strong></td>
+                    <td>{{ c.phone }}</td>
+                    <td>{{ c.preferred_branch }}</td>
+                    <td>
+                        <span class="badge badge-success">
+                            ${{ "{:,.2f}".format(c.total_spent | float) }}
+                        </span>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="5" class="empty-state">No customers currently exceed the average payment amount.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<!-- ================= QUERY 4: CUSTOMER ACTIVITY AUDIT (UNION) ================= -->
+<section class="glass-card report-section" id="customer-audit">
+    <div class="card-header">
+        <h2 class="card-title">
+            <i class="fa-solid fa-users-viewfinder" style="color: var(--emerald-bright);"></i>
+            <span>Customer Activity Audit</span>
+        </h2>
+        <div class="filter-pills">
+            <a href="{{ url_for('reports.index', activity='all') }}#customer-audit"
+               class="btn btn-sm {% if activity_filter == 'all' %}btn-primary{% else %}btn-outline{% endif %}">
+                All ({{ total_customers_audit }})
+            </a>
+            <a href="{{ url_for('reports.index', activity='active') }}#customer-audit"
+               class="btn btn-sm {% if activity_filter == 'active' %}btn-primary{% else %}btn-outline{% endif %}">
+                Active ({{ active_count }})
+            </a>
+            <a href="{{ url_for('reports.index', activity='inactive') }}#customer-audit"
+               class="btn btn-sm {% if activity_filter == 'inactive' %}btn-primary{% else %}btn-outline{% endif %}">
+                Inactive / Leads ({{ inactive_count }})
+            </a>
+        </div>
+    </div>
+    <div class="table-responsive">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Customer ID</th>
+                    <th>Customer Name</th>
+                    <th>Phone</th>
+                    <th>Email</th>
+                    <th>Activity Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for c in customer_audit %}
+                <tr>
+                    <td class="text-mono">{{ c.cust_id }}</td>
+                    <td><strong>{{ c.customer_name }}</strong></td>
+                    <td>{{ c.phone }}</td>
+                    <td>{{ c.email }}</td>
+                    <td>
+                        {% if c.activity_status == 'Active Customer' %}
+                            <span class="badge badge-success">Active Customer</span>
+                        {% else %}
+                            <span class="badge badge-warning">Inactive / New Lead</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="5" class="empty-state">No customers match this filter.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<!-- ================= QUERY 5: DATABASE CLEANUP (SAFE DELETE) ================= -->
+<section class="glass-card report-section" id="db-cleanup">
+    <div class="card-header">
+        <h2 class="card-title">
+            <i class="fa-solid fa-shield-halved" style="color: var(--red-bright);"></i>
+            <span>Database Cleanup — Unlinked Cancelled Appointments</span>
+        </h2>
+        <span class="badge badge-danger">Safe Delete</span>
+    </div>
+
+    {% if unlinked_cancelled %}
+    <div class="table-responsive">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Appointment ID</th>
+                    <th>Date / Time</th>
+                    <th>Status</th>
+                    <th style="text-align: right;">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for app in unlinked_cancelled %}
+                <tr>
+                    <td class="text-mono">{{ app.app_id }}</td>
+                    <td>
+                        {{ app.get('app_date') or app.get('appointment_date') or app.get('scheduled_date') or '—' }}
+                    </td>
+                    <td><span class="badge badge-cancelled">{{ app.status }}</span></td>
+                    <td style="text-align: right;">
+                        <form method="POST"
+                              action="{{ url_for('reports.cleanup_appointment', app_id=app.app_id) }}"
+                              onsubmit="return confirm('Safely delete unlinked cancelled appointment {{ app.app_id }}?');"
+                              style="display: inline;">
+                            <button type="submit" class="btn btn-danger btn-sm">
+                                <i class="fa-solid fa-trash-can"></i>
+                                <span>Safe Delete</span>
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+        <i class="fa-solid fa-circle-check" style="color: var(--emerald-bright);"></i>
+        <p>Database is clean! No unlinked cancelled appointments found.</p>
+    </div>
+    {% endif %}
+</section>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    const branchData = {{ branch_chart_data | tojson }};
+    const mechanicData = {{ mechanic_chart_data | tojson }};
+
+    // Shared Dark Glassmorphism Chart Defaults
+    Chart.defaults.color = '#94a3b8';
+    Chart.defaults.borderColor = 'rgba(148, 163, 184, 0.12)';
+    Chart.defaults.font.family = "'Inter', sans-serif";
+
+    // 1. Branch Paid Revenue Bar Chart
+    const branchCtx = document.getElementById('branchRevenueChart');
+    if (branchCtx && branchData.labels.length > 0) {
+        new Chart(branchCtx, {
+            type: 'bar',
+            data: {
+                labels: branchData.labels,
+                datasets: [{
+                    label: 'Paid Revenue ($)',
+                    data: branchData.revenues,
+                    backgroundColor: [
+                        'rgba(45, 212, 191, 0.72)',
+                        'rgba(56, 189, 248, 0.72)',
+                        'rgba(167, 139, 250, 0.72)',
+                        'rgba(251, 146, 60, 0.72)'
+                    ],
+                    borderColor: [
+                        '#2dd4bf',
+                        '#38bdf8',
+                        '#a78bfa',
+                        '#fb923c'
+                    ],
+                    borderWidth: 1.5,
+                    borderRadius: 8,
+                    maxBarThickness: 54
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        backgroundColor: 'rgba(15, 23, 42, 0.95)',
+                        borderColor: 'rgba(45, 212, 191, 0.45)',
+                        borderWidth: 1,
+                        callbacks: {
+                            label: (ctx) => ` $${Number(ctx.raw).toLocaleString(undefined, { minimumFractionDigits: 2 })}`
+                        }
+                    }
+                },
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        ticks: {
+                            callback: (val) => '$' + val.toLocaleString()
+                        }
+                    },
+                    x: { grid: { display: false } }
+                }
+            }
+        });
+    }
+
+    // 2. Mechanic Hours Worked Horizontal Bar Chart
+    const mechCtx = document.getElementById('mechanicHoursChart');
+    if (mechCtx && mechanicData.labels.length > 0) {
+        new Chart(mechCtx, {
+            type: 'bar',
+            data: {
+                labels: mechanicData.labels,
+                datasets: [{
+                    label: 'Hours Worked',
+                    data: mechanicData.hours,
+                    backgroundColor: 'rgba(139, 92, 246, 0.65)',
+                    borderColor: '#a78bfa',
+                    borderWidth: 1.5,
+                    borderRadius: 6,
+                    maxBarThickness: 28
+                }]
+            },
+            options: {
+                indexAxis: 'y',
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        backgroundColor: 'rgba(15, 23, 42, 0.95)',
+                        borderColor: 'rgba(167, 139, 250, 0.45)',
+                        borderWidth: 1,
+                        callbacks: {
+                            label: (ctx) => ` ${Number(ctx.raw).toFixed(1)} hrs`
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        beginAtZero: true,
+                        ticks: { callback: (val) => val + 'h' }
+                    },
+                    y: { grid: { display: false } }
+                }
+            }
+        });
+    }
+</script>
+{% endblock %}

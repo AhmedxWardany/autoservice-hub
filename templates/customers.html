@@ -1,0 +1,379 @@
+{% extends "base.html" %}
+
+{% block title %}Customers{% endblock %}
+{% block page_title %}Customer Management{% endblock %}
+{% block page_subtitle %}Manage customer directory, multi-vehicle owners, lifetime spend, and registrations.{% endblock %}
+
+{% block content %}
+<!-- ================= KPI SUMMARY CARDS ================= -->
+<div class="kpi-grid">
+    <div class="kpi-card kpi-emerald">
+        <div class="kpi-icon"><i class="fa-solid fa-users"></i></div>
+        <div class="kpi-body">
+            <div class="kpi-label">Total Customers</div>
+            <div class="kpi-value">{{ total_customers }}</div>
+            <div class="kpi-meta"><span>Registered in directory</span></div>
+        </div>
+    </div>
+
+    <div class="kpi-card kpi-blue">
+        <div class="kpi-icon"><i class="fa-solid fa-car-rear"></i></div>
+        <div class="kpi-body">
+            <div class="kpi-label">Multi-Vehicle Owners</div>
+            <div class="kpi-value">{{ multi_vehicle|length }}</div>
+            <div class="kpi-meta">
+                <span class="kpi-pill">&gt; 1 Vehicle</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="kpi-card kpi-purple">
+        <div class="kpi-icon"><i class="fa-solid fa-wallet"></i></div>
+        <div class="kpi-body">
+            <div class="kpi-label">Total Lifetime Spend</div>
+            <div class="kpi-value">{{ "{:,.0f}".format(total_lifetime_revenue) }} EGP</div>
+            <div class="kpi-meta"><span>From paid service orders</span></div>
+        </div>
+    </div>
+
+    <div class="kpi-card kpi-orange">
+        <div class="kpi-icon"><i class="fa-solid fa-user-clock"></i></div>
+        <div class="kpi-body">
+            <div class="kpi-label">No Service History</div>
+            <div class="kpi-value">{{ no_service_history|length }}</div>
+            <div class="kpi-meta">
+                <span class="kpi-pill">0 Orders</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ================= QUERY 1: CUSTOMER DIRECTORY ================= -->
+<div class="glass-card" style="margin-bottom: 22px;">
+    <div class="card-header" style="flex-wrap: wrap;">
+        <div class="card-title">
+            <i class="fa-solid fa-address-book" style="color: var(--emerald-bright);"></i>
+            <span>Customer Directory</span>
+        </div>
+
+        <form method="GET" action="{{ url_for('customers.index') }}" style="display: flex; gap: 10px; align-items: center;">
+            <input
+                type="text"
+                name="q"
+                value="{{ search_term }}"
+                class="form-control"
+                placeholder="Search ID, name, phone, branch..."
+                style="width: 260px;"
+            >
+            <button type="submit" class="btn btn-primary btn-sm">
+                <i class="fa-solid fa-magnifying-glass"></i> Filter
+            </button>
+            {% if search_term %}
+            <a href="{{ url_for('customers.index') }}" class="btn btn-outline btn-sm">Reset</a>
+            {% endif %}
+        </form>
+    </div>
+
+    <div class="table-responsive">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Customer ID</th>
+                    <th>Name</th>
+                    <th>Phone</th>
+                    <th>Email</th>
+                    <th>Favorite Branch</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for c in customers %}
+                <tr>
+                    <td class="text-mono">{{ c.cust_id }}</td>
+                    <td><strong>{{ c.name }}</strong></td>
+                    <td>{{ c.phone }}</td>
+                    <td>
+                        {% if c.email %}
+                            {{ c.email }}
+                        {% else %}
+                            <span style="color: var(--text-muted);">N/A</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if c.favorite_branch %}
+                            <span class="badge badge-info">{{ c.favorite_branch }}</span>
+                        {% else %}
+                            <span class="badge badge-warning">None</span>
+                        {% endif %}
+                    </td>
+                    <td style="white-space: nowrap;">
+                        <button
+                            type="button"
+                            class="btn btn-outline btn-sm"
+                            title="Edit Customer"
+                            onclick="fillEditForm('{{ c.cust_id }}', '{{ c.name|e }}', '{{ c.phone|e }}', '{{ (c.email or '')|e }}', '{{ c.fav_branch or '' }}')"
+                        >
+                            <i class="fa-solid fa-pen"></i>
+                        </button>
+                        <form method="POST"
+                              action="{{ url_for('customers.remove', cust_id=c.cust_id) }}"
+                              onsubmit="return confirm('Delete customer {{ c.name }} ({{ c.cust_id }})?');"
+                              style="display: inline;">
+                            <button type="submit" class="btn btn-danger btn-sm" title="Delete Customer">
+                                <i class="fa-solid fa-trash"></i>
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="6" style="text-align: center; color: var(--text-secondary); padding: 24px;">
+                        No customers found matching your filter.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- ================= QUERY 2 & QUERY 3: MULTI-VEHICLE & LIFETIME SPEND ================= -->
+<div class="dashboard-middle-grid">
+    <!-- Query 3: Customer Lifetime Spend -->
+    <div class="glass-card">
+        <div class="card-header">
+            <div class="card-title">
+                <i class="fa-solid fa-trophy" style="color: var(--purple-bright);"></i>
+                <span>Customer Lifetime Spend (Paid)</span>
+            </div>
+        </div>
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Customer Name</th>
+                        <th>Phone</th>
+                        <th>Total Paid</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for ls in lifetime_spend %}
+                    <tr>
+                        <td class="text-mono">{{ ls.cust_id }}</td>
+                        <td><strong>{{ ls.name }}</strong></td>
+                        <td>{{ ls.phone }}</td>
+                        <td>
+                            <span class="badge badge-success">{{ "{:,.2f}".format(ls.total_paid or 0) }} EGP</span>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="4" style="text-align: center; color: var(--text-secondary);">No paid orders recorded yet.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Query 2: Multi-Vehicle Customers -->
+    <div class="glass-card">
+        <div class="card-header">
+            <div class="card-title">
+                <i class="fa-solid fa-cars" style="color: var(--blue-bright);"></i>
+                <span>Multi-Vehicle Customers</span>
+            </div>
+            <span class="badge badge-info">{{ multi_vehicle|length }} VIPs</span>
+        </div>
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Customer</th>
+                        <th>Phone</th>
+                        <th>Vehicles</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for mv in multi_vehicle %}
+                    <tr>
+                        <td>
+                            <span class="text-mono">{{ mv.cust_id }}</span> - {{ mv.name }}
+                        </td>
+                        <td>{{ mv.phone }}</td>
+                        <td><span class="badge badge-info">{{ mv.vehicles_count }} Cars</span></td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="3" style="text-align: center; color: var(--text-secondary);">No multi-vehicle customers found.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- ================= QUERY 4: CUSTOMERS WITHOUT SERVICE HISTORY ================= -->
+<div class="glass-card" style="margin-bottom: 22px;">
+    <div class="card-header">
+        <div class="card-title">
+            <i class="fa-solid fa-clock-rotate-left" style="color: var(--orange-bright);"></i>
+            <span>Customers Without Any Service History</span>
+        </div>
+        <span class="badge badge-warning">{{ no_service_history|length }} Records</span>
+    </div>
+    <div class="table-responsive">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Customer ID</th>
+                    <th>Name</th>
+                    <th>Phone</th>
+                    <th>Registered Plate No</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for ns in no_service_history %}
+                <tr>
+                    <td class="text-mono">{{ ns.cust_id }}</td>
+                    <td>{{ ns.name }}</td>
+                    <td>{{ ns.phone }}</td>
+                    <td>
+                        {% if ns.plate_no %}
+                            <span class="text-mono">{{ ns.plate_no }}</span>
+                        {% else %}
+                            <span style="color: var(--text-muted);">No Vehicle</span>
+                        {% endif %}
+                    </td>
+                    <td><span class="badge badge-warning">No Orders</span></td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="5" style="text-align: center; color: var(--text-secondary);">
+                        All registered customers have at least one service order.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- ================= DML FORMS: REGISTER & UPDATE CUSTOMER ================= -->
+<div class="dashboard-middle-grid" style="grid-template-columns: 1fr 1fr;">
+    <!-- Query 5: Register New Customer -->
+    <div class="glass-card">
+        <div class="card-header">
+            <div class="card-title">
+                <i class="fa-solid fa-user-plus" style="color: var(--emerald-bright);"></i>
+                <span>Register New Customer</span>
+            </div>
+        </div>
+        <form method="POST" action="{{ url_for('customers.add') }}" class="form-grid">
+            <div class="form-group">
+                <label class="form-label" for="addCustId">Customer ID</label>
+                <input type="text" id="addCustId" name="cust_id" class="form-control" placeholder="e.g. C011" required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="addCustPhone">Phone Number</label>
+                <input type="text" id="addCustPhone" name="phone" class="form-control" placeholder="e.g. 01087654321" required>
+            </div>
+
+            <div class="form-group full-width">
+                <label class="form-label" for="addCustName">Full Name</label>
+                <input type="text" id="addCustName" name="name" class="form-control" placeholder="e.g. Youssef Tamer" required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="addCustEmail">Email (Optional)</label>
+                <input type="email" id="addCustEmail" name="email" class="form-control" placeholder="name@example.com">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="addFavBranch">Favorite Branch</label>
+                <select id="addFavBranch" name="fav_branch" class="form-select">
+                    <option value="">-- Optional --</option>
+                    {% for b in branches %}
+                    <option value="{{ b.branch_id }}">{{ b.branch_id }} - {{ b.branch_name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="form-group full-width">
+                <button type="submit" class="btn btn-primary btn-glow">
+                    <i class="fa-solid fa-plus"></i> Register Customer
+                </button>
+            </div>
+        </form>
+    </div>
+
+    <!-- Update Existing Customer -->
+    <div class="glass-card" id="editCustomerCard">
+        <div class="card-header">
+            <div class="card-title">
+                <i class="fa-solid fa-user-pen" style="color: var(--blue-bright);"></i>
+                <span>Update Customer Details</span>
+            </div>
+        </div>
+        <form method="POST" action="{{ url_for('customers.edit') }}" class="form-grid">
+            <div class="form-group">
+                <label class="form-label" for="editCustId">Select Customer</label>
+                <select id="editCustId" name="cust_id" class="form-select" required>
+                    <option value="">-- Choose Customer --</option>
+                    {% for c in customers %}
+                    <option value="{{ c.cust_id }}">{{ c.cust_id }} - {{ c.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="editCustPhone">Phone Number</label>
+                <input type="text" id="editCustPhone" name="phone" class="form-control" placeholder="010xxxxxxxx" required>
+            </div>
+
+            <div class="form-group full-width">
+                <label class="form-label" for="editCustName">Full Name</label>
+                <input type="text" id="editCustName" name="name" class="form-control" placeholder="Updated Name" required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="editCustEmail">Email (Optional)</label>
+                <input type="email" id="editCustEmail" name="email" class="form-control" placeholder="Leave blank for NULL">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="editFavBranch">Favorite Branch</label>
+                <select id="editFavBranch" name="fav_branch" class="form-select">
+                    <option value="">-- None --</option>
+                    {% for b in branches %}
+                    <option value="{{ b.branch_id }}">{{ b.branch_id }} - {{ b.branch_name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="form-group full-width">
+                <button type="submit" class="btn btn-primary">
+                    <i class="fa-solid fa-floppy-disk"></i> Save Changes
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+function fillEditForm(id, name, phone, email, favBranch) {
+    document.getElementById('editCustId').value = id;
+    document.getElementById('editCustName').value = name;
+    document.getElementById('editCustPhone').value = phone;
+    document.getElementById('editCustEmail').value = email;
+    document.getElementById('editFavBranch').value = favBranch;
+    document.getElementById('editCustomerCard').scrollIntoView({ behavior: 'smooth' });
+}
+</script>
+{% endblock %}
