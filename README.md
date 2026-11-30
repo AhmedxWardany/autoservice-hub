@@ -2,7 +2,7 @@
 
 A full-stack relational database web application for managing multi-branch automotive service centers. Built with **Python (Flask)** using the **App Factory** pattern and raw **PostgreSQL** SQL queries via `psycopg2` (no ORM), styled with a modern **Dark Glassmorphism** interface.
 
-> **Live Demo:** `[Coming Soon — Render Deployment URL]`
+> **Live Demo:** [https://YOUR-VERCEL-URL.vercel.app](https://YOUR-VERCEL-URL.vercel.app)
 
 ---
 
@@ -14,13 +14,13 @@ A full-stack relational database web application for managing multi-branch autom
 | **Database** | PostgreSQL (Raw SQL via `psycopg2-binary`, `RealDictCursor`) |
 | **Frontend** | HTML5, Jinja2 Templates, Custom Dark Glassmorphism CSS |
 | **Config & Env** | `python-dotenv` (Local `.env` + Production `DATABASE_URL` with SSL) |
-| **Production Server** | Gunicorn (WSGI) on Render + Neon.tech Cloud PostgreSQL |
+| **Cloud Hosting** | Vercel (Serverless Python) + Neon.tech Cloud PostgreSQL |
 
 ---
 
 ## Database Schema (11 Relational Tables)
 
-The PostgreSQL database (`01_schema.sql`) is normalized to manage branches, staff hierarchy, vehicles, walk-in and scheduled orders, inventory alerts, and split payments:
+The PostgreSQL database (`sql/01_schema.sql`) is normalized to manage branches, staff hierarchy, vehicles, walk-in and scheduled orders, inventory alerts, and split payments:
 
 | # | Table | Description & Key Constraints |
 | :--- | :--- | :--- |
@@ -40,12 +40,12 @@ The PostgreSQL database (`01_schema.sql`) is normalized to manage branches, staf
 
 ## Key SQL & Database Concepts Applied
 
-* **No ORM / Pure SQL Layer:** Dedicated `queries/` modules executing explicit PostgreSQL queries through `db.py` (`fetch_all`, `fetch_one`, `execute_query`).
-* **SQL Injection Protection:** 100% parameterized queries using `%s` placeholders.
-* **Transaction Management:** Explicit `commit()` on success and `rollback()` on `psycopg2.Error` for safe DML operations.
-* **Data Integrity:** Primary Keys, Composite Keys, Foreign Keys, Self-Referencing Keys, `UNIQUE`, `NOT NULL`, and `CHECK` constraints.
-* **Edge-Case Modeling (`02_seed_data.sql`):** Realistic test scenarios including empty branches (`BR05`), unpaid invoices, split payments, refunded orders, trainees with `NULL` salaries, out-of-stock/low-stock spare parts, and walk-in service orders.
-* **Global Alerting:** Flask context processor (`inject_global_alerts`) querying low-stock inventory across all pages for the top header notification bell.
+- **No ORM / Pure SQL Layer:** Dedicated `queries/` modules executing explicit PostgreSQL queries through `db.py` (`fetch_all`, `fetch_one`, `execute_query`).
+- **SQL Injection Protection:** 100% parameterized queries using `%s` placeholders.
+- **Transaction Management:** Explicit `commit()` on success and `rollback()` on `psycopg2.Error` for safe DML operations.
+- **Data Integrity:** Primary Keys, Composite Keys, Foreign Keys, Self-Referencing Keys, `UNIQUE`, `NOT NULL`, and `CHECK` constraints.
+- **Edge-Case Modeling (`sql/02_seed_data.sql`):** Realistic test scenarios including empty branches (`BR05`), unpaid invoices, split payments, refunded orders, trainees with `NULL` salaries, out-of-stock/low-stock spare parts, and walk-in service orders.
+- **Global Alerting:** Flask context processor (`inject_global_alerts`) querying low-stock inventory across all pages for the top header notification bell.
 
 ---
 
@@ -54,12 +54,15 @@ The PostgreSQL database (`01_schema.sql`) is normalized to manage branches, staf
 The app follows Flask's **Application Factory** pattern (`create_app()`) with clear separation between routing (`routes/`) and SQL logic (`queries/`):
 
 ```text
-AutoService-Hub/
+autoservice-hub/
 ├── app.py                  # App Factory (create_app) & Blueprint registration
 ├── db.py                   # PostgreSQL connection (Local & Cloud SSL) + CRUD helpers
 ├── requirements.txt        # Production & local Python dependencies
-├── 01_schema.sql           # 11-table PostgreSQL DDL schema
-├── 02_seed_data.sql        # Realistic multi-branch sample dataset
+├── vercel.json             # Vercel serverless Python deployment config
+├── sql/
+│   ├── 01_schema.sql       # 11-table PostgreSQL DDL schema
+│   ├── 02_seed_data.sql    # Realistic multi-branch sample dataset
+│   └── 03_queries/         # Reference SQL queries across 11 functional modules
 ├── routes/                 # 11 Modular Flask Blueprints
 │   ├── dashboard.py
 │   ├── branches.py
@@ -83,8 +86,8 @@ AutoService-Hub/
 
 ### 1. Clone the Repository
 ```bash
-git clone [https://github.com/](https://github.com/)<YOUR_USERNAME>/<YOUR_REPO_NAME>.git
-cd <YOUR_REPO_NAME>
+git clone [https://github.com/AhmedxWardany/autoservice-hub.git](https://github.com/AhmedxWardany/autoservice-hub.git)
+cd autoservice-hub
 ```
 
 ### 2. Create & Activate a Virtual Environment
@@ -107,8 +110,8 @@ pip install -r requirements.txt
 ### 4. Set Up the PostgreSQL Database
 Create a PostgreSQL database (e.g., `autoservice_hub`), then run the SQL scripts in order:
 ```bash
-psql -U postgres -d autoservice_hub -f 01_schema.sql
-psql -U postgres -d autoservice_hub -f 02_seed_data.sql
+psql -U postgres -d autoservice_hub -f sql/01_schema.sql
+psql -U postgres -d autoservice_hub -f sql/02_seed_data.sql
 ```
 
 ### 5. Configure Environment Variables
@@ -132,7 +135,7 @@ Open `http://127.0.0.1:5000` in your browser.
 
 ## Screenshots
 
-> *Screenshots will be added after final cloud deployment.*
+> *Screenshots will be added soon.*
 
 | Dashboard & Global KPIs | Service Orders & Workflow |
 | :---: | :---: |
