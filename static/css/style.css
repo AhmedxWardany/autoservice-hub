@@ -1075,10 +1075,121 @@ a {
     .kpi-grid, .form-grid {
         grid-template-columns: 1fr;
     }
+
+    /* تظبيط الـ Top Header عشان ميكتّمش ولا يقص العنوان */
     .top-header {
-        padding: 14px 16px;
+        height: auto;
+        min-height: 64px;
+        padding: 12px 14px;
+        gap: 10px;
     }
+
+    .header-left {
+        min-width: 0;
+        flex: 1;
+        gap: 10px;
+    }
+
+    .mobile-menu-btn {
+        width: 38px;
+        height: 38px;
+        min-width: 38px;
+    }
+
+    .page-title-group {
+        min-width: 0;
+        gap: 10px;
+    }
+
+    .page-title-group > div {
+        min-width: 0;
+    }
+
+    .title-accent-bar {
+        height: 24px;
+        min-width: 4px;
+    }
+
+    .page-title {
+        font-size: 1.05rem;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    /* إخفاء الـ subtitle على الموبايل عشان الـ Header يفضل شيك ونضيف */
+    .page-subtitle {
+        display: none;
+    }
+
+    .header-right {
+        flex-shrink: 0;
+        gap: 8px;
+    }
+
+    .notification-btn {
+        width: 38px;
+        height: 38px;
+        font-size: 0.95rem;
+    }
+
+    /* تحويل زرار New Order لأيقونة (+) مضيئة على الموبايل عشان ميتقصش */
+    .top-header .btn-primary {
+        width: 38px;
+        height: 38px;
+        padding: 0;
+        border-radius: 10px;
+    }
+
+    .top-header .btn-primary span {
+        display: none;
+    }
+
+    /* تظبيط المحتوى والكروت والجداول */
     .main-content {
-        padding: 18px 16px;
+        padding: 16px 14px 28px;
+    }
+
+    .flash-container {
+        padding: 12px 14px 0;
+    }
+
+    .glass-card {
+        padding: 16px 14px;
+        max-width: 100%;
+    }
+
+    .card-header {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    /* Scroll أفقي ناعم للجداول ومنع كسر الـ IDs والأسعار على سطرين */
+    .table-responsive {
+        width: 100%;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .data-table {
+        min-width: 560px;
+    }
+
+    .data-table thead th,
+    .data-table tbody td {
+        padding: 10px 12px;
+        font-size: 0.84rem;
+        white-space: nowrap;
+    }
+
+    /* تظبيط كروت تنبيهات المخزون على الشاشات الضيقة */
+    .alert-item {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .alert-actions {
+        width: 100%;
+        justify-content: flex-end;
     }
 }

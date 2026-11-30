@@ -141,7 +141,7 @@
                     </div>
 
                     <!-- Low Stock Notifications Bell -->
-                    <a href="#low-stock-ale{{ url_for('dashboard.index') }}#low-stock-alertsrts" class="notification-btn" title="Low Stock Alerts">
+                    <a href="{{ url_for('dashboard.index') }}#low-stock-alerts" class="notification-btn" title="Low Stock Alerts">
                         <i class="fa-regular fa-bell"></i>
                         {% if global_low_stock_count is defined and global_low_stock_count > 0 %}
                         <span class="notification-badge">{{ global_low_stock_count }}</span>
